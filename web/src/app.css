@@ -1,0 +1,270 @@
+/* The look of 30 Doradus: flat color, square corners, two typefaces. */
+:root {
+  --night: #05051c;
+  --ink: #0b0830;
+  --frame: #0e0b38; /* around the content: sidebar and tabs */
+  --lilac: #bdb2f7;
+  --sky: #a9d0ff;
+  --starlight: #edefff;
+  --blue: #2a22f0;
+  --field: #141140;
+  --line: #26235a;
+  --raised: #1d1956; /* menus floating over the page */
+  --raised-line: #38337f;
+  --raised-hover: #302b7c;
+  --muted: #9d9bc6;
+  --soft: #c9c8e6;
+  --danger: #b3202c;
+  --danger-light: #ffb4b4;
+
+  /* A panel in a light color sets these again (see .panel). */
+  --focus: var(--starlight);
+  --input: var(--field);
+  --input-text: var(--starlight);
+  --placeholder: var(--muted);
+
+  /* Air above a page, and the width of what is read as one. */
+  --round: 0.625rem; /* corners of the tabs and the framed content */
+  --top: clamp(2.25rem, 11vh, 7rem);
+  --column: 42.5rem;
+
+  --title: 'Stack Sans Notch', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--starlight);
+  font: 400 0.9375rem/1.45 'Stack Sans Text', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+pre {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--title);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.625rem;
+  letter-spacing: -0.03em;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+button {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* A line of even, whole pixels: otherwise rounding pushes one-line text off the middle. */
+button,
+input,
+.btn {
+  line-height: round(1.45em, 2px);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.panel {
+  --focus: var(--ink);
+  --input: var(--starlight);
+  --input-text: var(--ink);
+  --placeholder: #57548a;
+  background: var(--lilac);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0 1rem;
+  background: var(--field);
+  color: var(--starlight);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: #1f1b5c;
+}
+
+.btn.blue {
+  background: var(--blue);
+}
+
+.btn.blue:hover:not(:disabled) {
+  background: #453ef5;
+}
+
+.btn.ink {
+  background: var(--ink);
+  font-weight: 600;
+}
+
+.btn.light {
+  background: var(--starlight);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.btn.light:hover:not(:disabled) {
+  background: #fff;
+}
+
+.btn.danger {
+  background: var(--danger);
+  font-weight: 600;
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: #951822;
+}
+
+.btn.bare {
+  background: none;
+  color: inherit;
+}
+
+.btn.bare:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.floating {
+  overflow: hidden auto;
+  border: 1px solid var(--raised-line);
+  border-radius: var(--round);
+  background: var(--raised);
+  color: var(--starlight);
+}
+
+.icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.icon-btn:hover {
+  background: rgb(157 155 198 / 0.2);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  max-width: calc(var(--column) + 8rem);
+  margin: 0 auto;
+  padding: var(--top) 4rem 4rem;
+}
+
+.page > h1 {
+  font-size: 4.5rem;
+  letter-spacing: -0.05em;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.8125rem;
+}
+
+.rows {
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+
+@media (hover: none), (max-width: 43.75rem) {
+  .icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .btn {
+    min-height: 2.75rem;
+  }
+}
+
+@container view (max-width: 43.75rem) {
+  .page {
+    padding: 2.5rem 1.25rem 3rem;
+  }
+
+  .page > h1 {
+    font-size: 3rem;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .page {
+    padding-top: 0.5rem;
+  }
+}

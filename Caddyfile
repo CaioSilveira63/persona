@@ -1,0 +1,6 @@
+{$PERSONA_DOMAIN} {
+	reverse_proxy persona:8080 {
+		# Replaces whatever the client sent, so the login limit cannot be fooled.
+		header_up CF-Connecting-IP {remote_host}
+	}
+}

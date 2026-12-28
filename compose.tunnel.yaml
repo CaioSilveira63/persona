@@ -1,0 +1,38 @@
+# Public HTTPS with a Cloudflare tunnel; no port is opened on this machine.
+# In Cloudflare, point the tunnel's public host name to http://persona:8080.
+services:
+  persona:
+    environment:
+      PERSONA_BASE_URL: https://${PERSONA_DOMAIN:?set the public host name in .env, without https://}
+      # Only the connector may connect, and only its client address header is trusted.
+      PERSONA_PROXY_IP: ${PERSONA_NET:-172.31.231}.3
+      PERSONA_REQUIRE_PROXY: "true"
+    networks:
+      proxy:
+        ipv4_address: ${PERSONA_NET:-172.31.231}.2
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    depends_on: [persona]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set the token of the tunnel in .env}
+    networks:
+      proxy:
+        ipv4_address: ${PERSONA_NET:-172.31.231}.3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: ${PERSONA_NET:-172.31.231}.0/24

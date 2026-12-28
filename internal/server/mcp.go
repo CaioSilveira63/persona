@@ -1,0 +1,103 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+)
+
+var protocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+
+// Version is reported to clients. Release builds set it to their tag.
+var Version = "dev"
+
+type rpcRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func rpcReply(w http.ResponseWriter, id json.RawMessage, result any, e *rpcError) {
+	if id == nil {
+		id = json.RawMessage("null")
+	}
+	out := map[string]any{"jsonrpc": "2.0", "id": id}
+	if e != nil {
+		out["error"] = e
+	} else {
+		out["result"] = result
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// mcp is a stateless Streamable HTTP endpoint answering with plain JSON.
+func (s *Server) mcp(w http.ResponseWriter, r *http.Request, conn string) {
+	if o := r.Header.Get("Origin"); o != "" && o != s.cfg.BaseURL {
+		http.Error(w, "forbidden origin", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req rpcRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		rpcReply(w, nil, nil, &rpcError{-32700, "parse error (batches are not supported)"})
+		return
+	}
+	if req.ID == nil { // notification
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	switch req.Method {
+	case "initialize":
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		json.Unmarshal(req.Params, &p)
+		if !slices.Contains(protocolVersions, p.ProtocolVersion) {
+			p.ProtocolVersion = protocolVersions[0]
+		}
+		rpcReply(w, req.ID, map[string]any{
+			"protocolVersion": p.ProtocolVersion,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "persona", "version": Version},
+			"instructions":    instructions,
+		}, nil)
+	case "ping":
+		rpcReply(w, req.ID, map[string]any{}, nil)
+	case "tools/list":
+		rpcReply(w, req.ID, map[string]any{"tools": toolList}, nil)
+	case "tools/call":
+		var p struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			rpcReply(w, req.ID, nil, &rpcError{-32602, "bad params"})
+			return
+		}
+		text, err := s.callTool(r.Context(), p.Name, p.Arguments, conn)
+		if errors.Is(err, errUnknownTool) {
+			rpcReply(w, req.ID, nil, &rpcError{-32602, "unknown tool; use read, run, write or edit"})
+			return
+		}
+		if err != nil && text == "" {
+			text = "error: " + err.Error()
+		}
+		rpcReply(w, req.ID, map[string]any{
+			"content": []map[string]string{{"type": "text", "text": text}},
+			"isError": err != nil,
+		}, nil)
+	default:
+		rpcReply(w, req.ID, nil, &rpcError{-32601, "method not found"})
+	}
+}

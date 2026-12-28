@@ -1,0 +1,16 @@
+.git
+.github
+docs
+**/node_modules
+internal/webui/dist/assets
+**/*.db
+**/*.db-*
+**/*.key
+**/.env
+**/.env.*
+**/*.env
+*.zip
+*.tgz
+/persona
+/bin
+/data

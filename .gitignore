@@ -1,0 +1,14 @@
+/persona
+/bin/
+/data/
+node_modules/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+*.db
+*.db-*
+*.key
+*.tgz
+*.zip
+.env
+.env.*
+!.env.example

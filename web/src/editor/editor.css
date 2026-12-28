@@ -1,0 +1,61 @@
+.prose .ProseMirror {
+  outline: none;
+  min-height: 40vh;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prose .ProseMirror > * + * { margin-top: 1.125rem; }
+.prose .ProseMirror > * + :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.875rem; }
+
+.prose :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-family: var(--title); font-weight: 500; line-height: 1.2; letter-spacing: -0.03em; }
+.prose h1 { font-size: 3.25rem; line-height: 1.05; letter-spacing: -0.045em; }
+.prose h2 { font-size: 1.75rem; }
+.prose h3 { font-size: 1.375rem; }
+.prose :is(h4, h5, h6) { font-size: 1.125rem; }
+.prose :is(ul, ol) { padding-left: 1.375rem; }
+.prose li + li, .prose li > * + * { margin-top: 0.375rem; }
+.prose strong { font-weight: 600; }
+.prose a { color: var(--sky); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.prose hr { border: 0; border-top: 1px solid var(--line); }
+.prose blockquote { margin: 0; padding-left: 1.25rem; border-left: 4px solid var(--lilac); }
+.prose blockquote > * + * { margin-top: 0.75rem; }
+.prose code { font-size: 0.875em; background: var(--field); padding: 0.125rem 0.375rem; }
+.prose pre { background: var(--field); padding: 1rem 1.25rem; font-size: 1rem; overflow-x: auto; white-space: pre; }
+.prose pre code { background: none; padding: 0; }
+.prose img { max-width: 100%; }
+.prose table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+.prose :is(th, td) { border: 1px solid var(--line); padding: 0.375rem 0.75rem; text-align: left; }
+.prose th { background: var(--field); font-weight: 600; }
+
+.prose li[data-item-type='task'] { list-style: none; position: relative; margin-left: 0.5rem; }
+
+.prose li[data-item-type='task']::before {
+  content: '';
+  position: absolute;
+  left: -1.875rem;
+  top: 0.35rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid var(--sky);
+  cursor: pointer;
+}
+
+.prose li[data-item-type='task'][data-checked='true']::before {
+  content: '✓';
+  background: var(--sky);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 0.875rem;
+  text-align: center;
+}
+
+.prose li[data-item-type='task'][data-checked='true'] > p { color: var(--muted); text-decoration: line-through; }
+
+@container view (max-width: 43.75rem) {
+  .prose .ProseMirror { font-size: 1.0625rem; }
+  .prose h1 { font-size: 2.5rem; }
+}

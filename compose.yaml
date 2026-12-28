@@ -1,0 +1,36 @@
+# Quickstart: see .env.example.
+# Public HTTPS: add compose.caddy.yaml or compose.tunnel.yaml (COMPOSE_FILE in .env).
+name: persona
+
+services:
+  persona:
+    image: ghcr.io/caiosilveira63/persona:${PERSONA_VERSION:-latest}
+    build: . # used by `docker compose up -d --build`
+    restart: unless-stopped
+    environment:
+      PERSONA_VAULT_KEY: ${PERSONA_VAULT_KEY:?set it in .env with the output of "openssl rand -base64 32"}
+      PERSONA_BASE_URL: http://localhost:${PERSONA_PORT:-8080}
+      TZ: ${PERSONA_TZ:-UTC}
+    ports:
+      # Only this machine can connect.
+      - 127.0.0.1:${PERSONA_PORT:-8080}:8080
+    volumes:
+      - data:/data
+    healthcheck:
+      test: [CMD, /persona, healthcheck]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+
+volumes:
+  data:
