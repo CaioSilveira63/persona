@@ -64,7 +64,7 @@ jobs:
           docker compose build
           docker compose up -d --wait --wait-timeout 90
           curl -fsS "$URL/health"
-          curl -fsS "$URL/" | grep -qi '<!doctype html'
+          curl -fsSL "$URL/" | grep -qi '<!doctype html'
 
       - name: Refuse unauthenticated access
         run: |
