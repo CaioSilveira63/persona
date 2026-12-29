@@ -134,6 +134,43 @@ jobs:
         if: failure()
         run: docker compose ps -a; docker compose logs
 
+  installer:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build a release to download
+        run: |
+          (cd web && npm ci --no-audit --no-fund && npm run build)
+          mkdir release
+          CGO_ENABLED=0 go build -o "release/persona-$(go env GOOS)-$(go env GOARCH)" ./cmd/persona
+          cd release && shasum -a 256 persona-* >SHA256SUMS
+      - name: Install, create the user, update and remove
+        run: |
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          export PERSONA_DOWNLOAD="file://$PWD/release"
+          persona=$HOME/.local/bin/persona
+          sh <install.sh | tee out.txt
+          link=$(grep -o 'http://localhost:[0-9]*/setup#.*' out.txt)
+          url=${link%/setup*}
+          curl -fsS -c jar -H 'X-Persona-Web: 1' "$url/api/web/setup" \
+            --json "{\"code\":\"${link#*#}\",\"username\":\"smoke\",\"password\":\"smoke-test-password\"}"
+          sh <install.sh
+          curl -fsS -b jar -H 'X-Persona-Web: 1' "$url/api/web/session" | grep smoke
+          "$persona" uninstall
+          if curl -fsS "$url/health"; then exit 1; fi
+
   arm64-image:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,5 +1,19 @@
 # Maintain Persona
 
+## With the installer
+
+- **Update:** run the [install command](install.md#macos-and-linux) again.
+- **Stop:** `persona uninstall`. Your data stays, and `persona install` starts it again.
+- **Settings:** edit `persona.env` in the [data folder](install.md#macos-and-linux), then run `persona install`. [Settings of the program](#settings-of-the-program) lists the variables.
+- **Back up:** stop Persona, copy the whole data folder to a private place, and start it again. The copy holds the key of your vault, so anyone who has it can read your secrets.
+- **Restore:** stop Persona, put the folder back, and run `persona install`.
+- **Forgotten password:** `persona admin set-user yourname`. It signs out every browser and disconnects every app.
+- **Clear login locks:** `persona install`, which restarts it.
+
+The rest of this page is for Docker, except where it says otherwise.
+
+## With Docker
+
 Run these commands in the `persona` folder, on the machine where it is installed. On Windows, use PowerShell, and write `"${PWD}:/backup"` where a command has `"$PWD":/backup`, and `"${PWD}:/backup:ro"` where it has `"$PWD":/backup:ro`.
 
 To stop Persona, run `docker compose down`; to start it again, `docker compose up -d`. Your data stays in a Docker volume named `persona_data`. Never add `-v` to `docker compose down`: it deletes that volume.
@@ -115,7 +129,7 @@ After a change, run `docker compose up -d`. If you change the address, sign in a
 | `PERSONA_PORT` | `8080` | Port on this machine |
 | `PERSONA_TZ` | `UTC` | Time zone for the dates in projects, such as `Europe/Lisbon`. An unknown name counts as UTC |
 | `PERSONA_VERSION` | `latest` | Version of the image |
-| `COMPOSE_FILE` | `compose.yaml` | Adds Caddy or the tunnel; see [Install](install.md) |
+| `COMPOSE_FILE` | `compose.yaml` | Adds Caddy or the tunnel; see [Remote access](remote-access.md) |
 | `PERSONA_DOMAIN` | none | Public host name, without `https://`. Required with Caddy or the tunnel |
 | `CLOUDFLARE_TUNNEL_TOKEN` | none | Token of the tunnel. Required with the tunnel |
 | `PERSONA_NET` | `172.31.231` | First three numbers of the private network used with Caddy or the tunnel |
@@ -133,5 +147,6 @@ The compose files set these for you. You need them only to run the program in an
 | `PERSONA_BASE_URL` | `http://localhost:8080` | Address people and apps use. Sign-ins from any other are refused |
 | `PERSONA_PROXY_IP` | none | Address of the reverse proxy. Only its `CF-Connecting-IP` header is trusted, so the proxy must set that header itself |
 | `PERSONA_REQUIRE_PROXY` | off | With `true`, connections from other machines that do not come through the proxy get only the health check |
+| `PERSONA_SETUP_CODE` | random, shown in the log | Code of the setup link, 16 characters or more. Used only while there is no user |
 | `TZ` | UTC | Time zone for the dates in projects |
 | `PERSONA_CONFIG` | `persona/config.json` in your user's settings folder | Where the CLI keeps its login |

@@ -23,15 +23,14 @@ go test ./...
 ```sh
 export PERSONA_DB=/tmp/persona-dev.db
 export PERSONA_VAULT_KEY=$(openssl rand -base64 32)
-go run ./cmd/persona admin set-user dev
 go run ./cmd/persona serve
 ```
 
-Open <http://localhost:8080>. The key changes with each new shell, so secrets saved in an earlier one cannot be read; that is fine for tests.
+Open the setup link it prints. The key changes with each new shell, so secrets saved in an earlier one cannot be read; that is fine for tests.
 
 To work on the web UI with live reload, start the server with `PERSONA_BASE_URL=http://localhost:5173`, run `npm run dev` in `web`, and open <http://localhost:5173>. The server refuses sign-ins from any other address.
 
-To try the container with your changes, follow the [install guide](docs/install.md#on-this-computer) and start it with `docker compose up -d --build`.
+To try the container with your changes, follow the [install guide](docs/install.md#docker) and start it with `docker compose up -d --build`.
 
 ## Send a change
 

@@ -25,3 +25,17 @@ func (s *Store) SetUser(ctx context.Context, name, hash string) error {
 		return err
 	})
 }
+
+// CreateUser sets the single account only if there is none.
+func (s *Store) CreateUser(ctx context.Context, name, hash string) (created bool, err error) {
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO user VALUES(1,?,?) ON CONFLICT DO NOTHING`, name, hash)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		created = n == 1
+		return err
+	})
+	return created, err
+}
