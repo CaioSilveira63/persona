@@ -24,6 +24,10 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		s.withLoginBody(w, r, s.webLogin)
 		return
 	}
+	if name == "setup" && r.Method == http.MethodPost {
+		s.withLoginBody(w, r, s.webSetup)
+		return
+	}
 	cookie := s.cookie(r)
 	if cookie == "" {
 		unauthorized(w)

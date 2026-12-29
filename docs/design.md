@@ -59,7 +59,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - `persona run` hands a value to a program through its environment. It replaces its own process with the program, which Windows does not support.
 
 ## Authentication
-- One user, created on the server. Whoever is authenticated has full access; everyone else gets nothing.
+- One user, created on the first visit with a one-time setup code, or on the server with `persona admin set-user`. The code comes from `PERSONA_SETUP_CODE`, or from the log when that is not set. Whoever is authenticated has full access; everyone else gets nothing.
 - Passwords use argon2id (32 MiB, t=3) and have 12 to 256 characters.
 - 5 failures lock a source for 15 minutes (doubling); 40 across all sources lock every new login for 15 minutes, except from addresses that already logged in since the last restart. Existing connections keep working; restarting the server clears locks.
 - Tokens: 256-bit, stored as SHA-256, 90 days by default, 366 at most, 50 connections at most. Creating one needs the password or access to the server; a token can only list and revoke.

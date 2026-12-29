@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,7 +21,10 @@ import (
 	"github.com/CaioSilveira63/persona/internal/vault"
 )
 
-const defaultListen = ":8080"
+const (
+	defaultListen = ":8080"
+	minSetupCode  = 16
+)
 
 func env(name, fallback string) string {
 	if v := os.Getenv(name); v != "" {
@@ -76,7 +82,12 @@ func serve() error {
 	if _, _, ok, err := db.User(context.Background()); err != nil {
 		return err
 	} else if !ok {
-		log.Print("no user yet: nobody can log in until `persona admin set-user <name>` runs")
+		if cfg.SetupCode = os.Getenv("PERSONA_SETUP_CODE"); cfg.SetupCode == "" {
+			cfg.SetupCode = rand.Text()
+			log.Printf("no user yet: open %s/setup#%s to create it", strings.TrimRight(cfg.BaseURL, "/"), cfg.SetupCode)
+		} else if len(cfg.SetupCode) < minSetupCode {
+			return fmt.Errorf("PERSONA_SETUP_CODE must have at least %d characters", minSetupCode)
+		}
 	}
 	srv := server.New(&commands.App{Store: db, Vault: v}, cfg).HTTPServer(env("PERSONA_LISTEN", defaultListen))
 
