@@ -4,12 +4,12 @@
 
 Please do not open a public issue. Use GitHub's private reporting: on the repository page, open **Security**, then **Report a vulnerability**, or go straight to [the report form](https://github.com/CaioSilveira63/persona/security/advisories/new).
 
-Say which version you run (`docker compose exec persona /persona version`), how it is exposed, and how to reproduce the problem. Leave out real passwords, tokens and notes.
+Say which version you run (`persona version`, or `docker compose exec persona /persona version`), how it is exposed, and how to reproduce the problem. Leave out real passwords, tokens and notes.
 
 ## How Persona protects your data
 
 **Access**
-- There is one user, created on the server. There is no sign-up and no default password.
+- There is one user and no default password. The first visit creates it, and only with the setup link, whose random code is shown to whoever runs the server. It works once.
 - Without signing in, only the health check, the sign-in pages and the static files of the web page answer. They hold no user data.
 - The password is stored as an argon2id hash. It must have 12 to 256 characters.
 - After 5 failed logins, an address is locked for 15 minutes, and longer each time it happens again. After 40 failures from all addresses within 15 minutes, new logins are locked for 15 minutes, except from addresses that signed in since the server started.
@@ -17,13 +17,14 @@ Say which version you run (`docker compose exec persona /persona version`), how 
 - Apps sign in with OAuth and PKCE. Their access tokens last one hour and work only on `/mcp`.
 
 **Secrets**
-- Vault values are encrypted with AES-256-GCM. The key is not in the database.
+- Vault values are encrypted with AES-256-GCM. The key is not in the database. The installer keeps it in a file next to it, readable only by you.
 - Persona refuses to save a file containing a vault value of 8 characters or more, and removes such values from the history.
 - Each read of a value is recorded in the database, with the name of the connection. There is no screen for this record yet.
 - Logs contain no file names, request bodies or tokens.
 
 **Server**
 - Commands from assistants are interpreted by Persona. They never reach a shell or the files of the host.
+- Installed on your computer, Persona runs as your user and answers only on that computer.
 - The container runs without root, with a read-only file system and no Linux capabilities.
 - By default only the same machine can connect. The Caddy and Cloudflare setups accept requests only through the proxy.
 

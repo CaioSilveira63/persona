@@ -32,6 +32,8 @@ type Config struct {
 	// trusted. When RequireProxy is set, other peers only get the health check.
 	Proxy        netip.Addr
 	RequireProxy bool
+	// SetupCode lets its holder create the user, while there is none.
+	SetupCode string
 }
 
 // Server handles every request.

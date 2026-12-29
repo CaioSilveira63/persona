@@ -13,7 +13,9 @@ import (
 	"github.com/CaioSilveira63/persona/internal/server"
 )
 
-const usage = `persona login <url> | logout
+const usage = `persona install                             run Persona on this computer, or update it
+persona uninstall                           stop running it; keeps the data
+persona login <url> | logout
 persona <command> [args]      the same commands as the MCP (persona help lists them)
 persona write <path> [--version N] < file
 persona edit <path> <old> <new> [--all] [--version N]

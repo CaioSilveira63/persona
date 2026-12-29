@@ -6,8 +6,7 @@ Persona is a small server you run yourself. It keeps what your assistants should
 
 It is made for one person. Everything lives in one database file on your machine.
 
-> **Where will you use it?**
-> Chat apps on the web or a phone connect from the internet, so they need Persona at a public HTTPS address. Terminal agents such as Claude Code and Codex, on the same computer as Persona, can use `localhost`. You can start on your computer and move to a server later.
+> Claude Code, Codex and other apps on the same computer work right after installing. ChatGPT and Claude on the web or phone also need [remote access](docs/remote-access.md).
 
 ## What it does
 
@@ -18,39 +17,15 @@ It is made for one person. Everything lives in one database file on your machine
 - **History.** Previous versions of files, deleted ones included, are kept for 90 days and can be restored.
 - **A web page to manage it all.** Read and edit notes, see projects, manage the vault, and disconnect any assistant.
 
-## Quickstart
+## Install
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, and Git. This runs Persona on your own computer; for a public address, see the [install guide](docs/install.md).
+On macOS and Linux:
 
-1. Get the files:
+```sh
+curl -fsSL https://30doradus.dev/persona/install.sh | sh
+```
 
-   ```sh
-   git clone https://github.com/CaioSilveira63/persona.git
-   cd persona
-   cp .env.example .env
-   ```
-
-2. Create the key that encrypts your vault:
-
-   ```sh
-   openssl rand -base64 32
-   ```
-
-   Open `.env` in a text editor and paste the result after `PERSONA_VAULT_KEY=`. Save a copy somewhere safe, such as a password manager: without this key, the secrets in the vault are lost.
-
-3. Start Persona:
-
-   ```sh
-   docker compose up -d
-   ```
-
-4. Create your user. Choose a name; the command asks for a password of at least 12 characters.
-
-   ```sh
-   docker compose exec persona /persona admin set-user yourname
-   ```
-
-5. Open <http://localhost:8080> (not `127.0.0.1`) and sign in.
+It starts Persona and opens a page where you choose your username and password. For Windows and Docker, see [Install](docs/install.md).
 
 ## Connect an assistant
 
@@ -67,7 +42,8 @@ Steps for the other apps and for the command line are in [Connect](docs/connect.
 
 ## Guides
 
-- [Install](docs/install.md): on this computer, on a server with a domain, or with a Cloudflare tunnel
+- [Install](docs/install.md): macOS, Linux, Windows and Docker
+- [Remote access](docs/remote-access.md): a public address, for chat apps on the web and phone
 - [Connect](docs/connect.md): Claude, ChatGPT, Claude Code, Codex, other MCP clients and the CLI
 - [Maintain](docs/maintain.md): update, back up, restore, reset the password, settings
 - [Security](SECURITY.md): how it protects your data, its limits, and how to report a problem
@@ -87,6 +63,7 @@ Persona is one Go program with a SQLite database. The same binary is the server,
 | `internal/store`, `internal/vpath`, `internal/links` | database, paths, links between files |
 | `internal/vault`, `internal/auth` | encryption of secrets; passwords, tokens, login limits |
 | `internal/cli`, `internal/admin` | the remote client; commands run on the server |
+| `internal/local`, `install.sh` | installing on your own computer, as a service |
 | `web`, `internal/webui` | the web page, and its built form inside the binary |
 
 More in [Design](docs/design.md), [Projects](docs/projects.md) and [Web UI](docs/web-ui.md). To run it from source or send a change, see [Contributing](CONTRIBUTING.md).

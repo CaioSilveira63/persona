@@ -17,7 +17,7 @@ const uiPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsaf
 // uiRoute reports whether p is a screen of the web UI, drawn by index.html.
 func uiRoute(p string) bool {
 	switch p {
-	case "/", "/vault", "/settings", "/projects", "/oauth/authorize":
+	case "/", "/vault", "/settings", "/projects", "/setup", "/oauth/authorize":
 		return true
 	}
 	return strings.HasPrefix(p, "/f/") || strings.HasPrefix(p, "/p/") || strings.HasPrefix(p, "/reveal/")
@@ -43,6 +43,9 @@ var uiTypes = map[string]string{
 // ui serves the static files of the web UI. They hold no user data, so they
 // need no login. Text files are embedded compressed and sent as they are.
 func (s *Server) ui(w http.ResponseWriter, r *http.Request) {
+	if !uiAsset(r.URL.Path) && s.redirectUI(w, r) {
+		return
+	}
 	name := "index.html"
 	if uiAsset(r.URL.Path) {
 		name = path.Clean(r.URL.Path)[1:]
