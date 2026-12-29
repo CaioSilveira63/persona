@@ -25,7 +25,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - No current directory: paths start at the root.
 - Output is capped at 30 000 characters, a call at 5 seconds, a file at 256 KB, the tree at 20 000 entries and all file content together at 64 MB.
 - `ls` and `tree` attach the folder's `index.md`.
-- `grep` uses Go (RE2) patterns; an FTS5 trigram index narrows literal searches of 3 characters or more. Patterns that compile to more than 1000 instructions are refused.
+- `grep` uses Go (RE2) patterns; there is no search index. Every file is read, which takes about 10 ms for 2.4 MB of notes, while an index would cost most of the disk and of each save. Patterns that compile to more than 1000 instructions are refused.
 
 ## Files and history
 - Overwriting requires the version shown on read (`[/path vN]`). This is explicit and stateless, so agents sharing one connection cannot overwrite each other unnoticed. `edit` matches the exact current text and takes the version optionally.
@@ -34,6 +34,11 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - Moves and deletes are kept too; `restore <id>` puts a version back at its old path.
 - `mv` rewrites the absolute links to what it moves.
 - A new file has no previous version, so its author is recorded in the audit table (`file.create`).
+
+## Storage
+- `nodes` holds the tree (path, size, revision) and `files` the contents, so listing never reads a note.
+- The schema version is SQLite's `user_version`. An older database is converted when the server starts (`internal/store/migrate.go`); an earlier program cannot read it afterwards.
+- The last use of a connection or device is exact to a minute, so a read does not write to the disk.
 
 ## Projects
 - Creation times have one-second precision; an item created in the same second gets the next free one.

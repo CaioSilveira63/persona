@@ -29,6 +29,7 @@ Svelte 5 with its own styles (`web/src/app.css` holds the colors and shared clas
 - Each project has one of five colors, derived from its path and spread so that they repeat as little as possible. Adding or removing a project can change another one's color. Files inside a project are selected in its color.
 - A paused or done project is not on the Projects screen; its folder in the sidebar opens it.
 - Clicking a project's name opens its home and its folder; the arrow only expands or collapses.
-- `GET /api/web/projects` lists every project. A `project.json` that cannot be read is listed with its error.
-- Fonts: Stack Sans Notch for titles, Stack Sans Text for the rest, bundled. Icons are drawn in `web/src/ui/icons.js`.
+- `GET /api/web/tree` lists files and projects in one answer, with the revision of the tree. With `?since=<rev>` it answers 204 when nothing changed, which is what happens each time the window gets the focus. A `project.json` that cannot be read is listed with its error.
+- Most of the JavaScript is the editor, loaded when the first note opens. The build stores text files compressed, and the server sends them as they are.
+- Fonts: Stack Sans Notch for titles, Stack Sans Text (one variable file) for the rest, bundled. Icons are drawn in `web/src/ui/icons.js`.
 - Editor: Milkdown (headless), which keeps markdown as the stored form. Opening a file never rewrites it; editing one may normalize its formatting (list bullets, spacing).

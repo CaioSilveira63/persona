@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -31,6 +32,8 @@ var hashing sync.Mutex
 func derive(password string, salt []byte, t, m uint32, p uint8) []byte {
 	hashing.Lock()
 	defer hashing.Unlock()
+	// The working memory goes back to the system now, not at some later collection.
+	defer debug.FreeOSMemory()
 	return argon2.IDKey([]byte(password), salt, t, m, p, keyLen)
 }
 

@@ -20,6 +20,7 @@ export function fromHref(link) {
 
 export const withExtension = (name) => (name.endsWith('.md') ? name : name + '.md');
 
+const { compare } = new Intl.Collator();
 const rank = (n) => (!n.dir && base(n.path) === 'index.md' ? 0 : n.dir ? 1 : 2);
 
 /** Nests the flat node list the server sends. */
@@ -29,7 +30,7 @@ export function buildTree(nodes) {
   for (const node of nodes) byPath.set(node.path, { ...node, children: [] });
   for (const node of nodes) byPath.get(parent(node.path))?.children.push(byPath.get(node.path));
   for (const node of byPath.values()) {
-    node.children.sort((a, b) => rank(a) - rank(b) || base(a.path).localeCompare(base(b.path)));
+    node.children.sort((a, b) => rank(a) - rank(b) || compare(base(a.path), base(b.path)));
   }
   return root;
 }

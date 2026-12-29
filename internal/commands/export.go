@@ -5,6 +5,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"io"
+
+	"github.com/CaioSilveira63/persona/internal/store"
 )
 
 // Export zips every file. The vault is never included.
@@ -16,27 +19,21 @@ func (a *App) Export(ctx context.Context, conn string) ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		for _, n := range nodes {
-			name := n.Path
-			if n.Dir {
-				name += "/"
-			}
+		add := func(name string, n store.Node) error {
 			w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: n.Updated})
-			if err != nil {
-				return err
+			if err == nil {
+				_, err = io.WriteString(w, n.Content)
 			}
+			return err
+		}
+		for _, n := range nodes {
 			if n.Dir {
-				continue
-			}
-			full, err := a.Store.Get(ctx, tx, n.Path)
-			if err != nil {
-				return err
-			}
-			if _, err := w.Write([]byte(full.Content)); err != nil {
-				return err
+				if err := add(n.Path+"/", n); err != nil {
+					return err
+				}
 			}
 		}
-		return nil
+		return a.Store.Files(ctx, tx, "", func(n store.Node) error { return add(n.Path, n) })
 	})
 	if err == nil {
 		err = z.Close()

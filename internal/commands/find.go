@@ -35,7 +35,7 @@ func find(s *session, args []string, _ *string) (out string, err error) {
 		return "", errors.New("bad glob")
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		start, err := s.Store.Get(s.ctx, tx, base)
+		start, err := s.Store.Stat(s.ctx, tx, base)
 		if err != nil {
 			return err
 		}

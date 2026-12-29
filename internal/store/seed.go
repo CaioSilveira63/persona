@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 )
 
 const rootGuide = `# Persona
@@ -19,20 +18,10 @@ The user's context, shared by every agent they use. A plain file system: organiz
 - Secrets go only in the vault (vault set <name> -d '<description>'). Files refer to an entry as vault:<name>; never write the value into a file.
 `
 
-func (s *Store) seed(ctx context.Context) error {
-	return s.Tx(ctx, func(tx *sql.Tx) error {
-		var v int
-		err := tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key='seeded'`).Scan(&v)
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO meta VALUES('seeded',1)`); err != nil {
-			return err
-		}
-		if err := s.Mkdir(ctx, tx, "personal", true); err != nil {
-			return err
-		}
-		_, err = s.Put(ctx, tx, "index.md", rootGuide, "server", "write")
+func (s *Store) seed(ctx context.Context, tx *sql.Tx) error {
+	if err := s.Mkdir(ctx, tx, "personal", true); err != nil {
 		return err
-	})
+	}
+	_, err := s.Put(ctx, tx, "index.md", rootGuide, "server", "write")
+	return err
 }

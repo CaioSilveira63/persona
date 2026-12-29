@@ -1,4 +1,5 @@
 <script>
+  import { call } from '../lib/api.js';
   import { authorizeRequest } from '../lib/oauth.js';
   import Field from '../ui/Field.svelte';
   import Notice from '../ui/Notice.svelte';
@@ -20,19 +21,7 @@
     error = '';
     try {
       // Not under /api/web: it takes the password itself instead of a session.
-      const res = await fetch('/oauth/approve', {
-        method: 'POST',
-        headers: { 'X-Persona-Web': '1', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...request.params, username, password, name: name.trim() }),
-      });
-      const text = await res.text();
-      let reply = {};
-      try {
-        reply = JSON.parse(text);
-      } catch {
-        // plain text error
-      }
-      if (!res.ok) throw new Error(reply.error || text.trim() || 'Something went wrong');
+      const reply = await call('POST', '/oauth/approve', { ...request.params, username, password, name: name.trim() });
       done = true;
       location.assign(reply.redirect);
     } catch (e) {

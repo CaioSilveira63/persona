@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Dialog from '../dialogs/Dialog.svelte';
   import HistoryModal from '../dialogs/HistoryModal.svelte';
   import { base } from '../lib/paths.js';
@@ -14,8 +14,10 @@
   let { user } = $props();
   const current = $derived(screen(route.pathname));
 
+  const shown = $derived(current.path);
+  // Only when another thing shows: its folder can still be collapsed.
   $effect(() => {
-    if (current.path) reveal(current.path);
+    if (shown) untrack(() => reveal(shown));
   });
   $effect(store);
   // A phone at / shows the sidebar; a larger window shows the open tab.

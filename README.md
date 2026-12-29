@@ -91,6 +91,20 @@ Persona is one Go program with a SQLite database. The same binary is the server,
 
 More in [Design](docs/design.md), [Projects](docs/projects.md) and [Web UI](docs/web-ui.md). To run it from source or send a change, see [Contributing](CONTRIBUTING.md).
 
+## Footprint
+
+Measured with `bench/bench.py` on a tree of 1,000 notes (2.4 MB) and 20 projects, one request at a time over HTTP.
+
+| | |
+|---|---|
+| Program, web page and database engine included | about 12 MB |
+| Memory | 16 MB when started, 26 MB after the benchmark |
+| CPU when idle | none measurable |
+| Read a note | 0.5 ms |
+| Edit a note | 1.2 ms |
+| Search every note | 9 ms, 15 ms ignoring case |
+| Web page, first visit | about 100 KB, fonts included; the editor adds 152 KB with the first note |
+
 ## Licence
 
 [MIT](LICENSE). The software Persona includes is listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

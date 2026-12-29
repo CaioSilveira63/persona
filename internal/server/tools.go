@@ -87,6 +87,15 @@ var toolList = []map[string]any{
 	},
 }
 
+// toolsReply never changes, so it is encoded once.
+var toolsReply = func() json.RawMessage {
+	b, err := json.Marshal(map[string]any{"tools": toolList})
+	if err != nil {
+		panic(err) // the list is above
+	}
+	return b
+}()
+
 var errUnknownTool = errors.New("unknown tool")
 
 func decodeArgs(raw json.RawMessage, v any) error {

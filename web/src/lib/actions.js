@@ -5,7 +5,7 @@ import { base, href, join, parent, withExtension } from './paths.js';
 import { follow as followTab, openFile } from './router.svelte.js';
 import { flushAll } from './saver.js';
 import { copy, failed, toast } from './toast.svelte.js';
-import { loadTree, setExpanded, tree } from './tree.svelte.js';
+import { exists, loadTree, setExpanded, tree } from './tree.svelte.js';
 import { ask } from './ui.svelte.js';
 
 async function run(fn) {
@@ -102,7 +102,7 @@ export async function duplicate(node) {
     const file = await query('file', { path: node.path });
     const stem = node.path.replace(/\.md$/, '');
     let path = `${stem} copy.md`;
-    for (let i = 2; tree.nodes.some((n) => n.path === path); i++) path = `${stem} copy ${i}.md`;
+    for (let i = 2; exists(path); i++) path = `${stem} copy ${i}.md`;
     await put('file', { path, content: file.content, version: 0 });
     openFile(path);
   });

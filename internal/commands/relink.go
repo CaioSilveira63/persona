@@ -5,29 +5,26 @@ import (
 
 	"github.com/CaioSilveira63/persona/internal/links"
 	"github.com/CaioSilveira63/persona/internal/project"
+	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vpath"
 )
 
 // relink updates links to a moved path. A file that can no longer be saved is
 // reported and left as it was, so it never blocks the move.
 func (s *session) relink(tx *sql.Tx, from, to string) (updated int, skipped []string, err error) {
-	nodes, err := s.Store.Walk(s.ctx, tx, "")
+	var changed []store.Node
+	err = s.Store.Files(s.ctx, tx, "", func(n store.Node) error {
+		if content := rewriteLinks(n.Path, n.Content, from, to); content != n.Content {
+			n.Content = content
+			changed = append(changed, n)
+		}
+		return nil
+	})
 	if err != nil {
 		return 0, nil, err
 	}
-	for _, n := range nodes {
-		if n.Dir {
-			continue
-		}
-		full, err := s.Store.Get(s.ctx, tx, n.Path)
-		if err != nil {
-			return updated, skipped, err
-		}
-		content := rewriteLinks(n.Path, full.Content, from, to)
-		if content == full.Content {
-			continue
-		}
-		if _, err := s.Store.Put(s.ctx, tx, n.Path, content, s.conn, "link"); err != nil {
+	for _, n := range changed {
+		if _, err := s.Store.Put(s.ctx, tx, n.Path, n.Content, s.conn, "link"); err != nil {
 			skipped = append(skipped, "/"+n.Path)
 			continue
 		}

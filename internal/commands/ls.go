@@ -3,6 +3,7 @@ package commands
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/CaioSilveira63/persona/internal/store"
@@ -45,7 +46,7 @@ func ls(s *session, args []string, _ *string) (out string, err error) {
 		return "", err
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		n, err := s.Store.Get(s.ctx, tx, path)
+		n, err := s.Store.Stat(s.ctx, tx, path)
 		if err != nil {
 			return err
 		}
@@ -59,7 +60,8 @@ func ls(s *session, args []string, _ *string) (out string, err error) {
 		}
 		var b strings.Builder
 		for _, k := range kids {
-			b.WriteString(entry(k, f.bools["l"]) + "\n")
+			b.WriteString(entry(k, f.bools["l"]))
+			b.WriteByte('\n')
 		}
 		out = b.String()
 		s.noteIndex(tx, path)
@@ -85,7 +87,7 @@ func tree(s *session, args []string, _ *string) (out string, err error) {
 		return "", err
 	}
 	err = s.tx(func(tx *sql.Tx) error {
-		n, err := s.Store.Get(s.ctx, tx, path)
+		n, err := s.Store.Stat(s.ctx, tx, path)
 		if err != nil {
 			return err
 		}
@@ -102,13 +104,15 @@ func tree(s *session, args []string, _ *string) (out string, err error) {
 		}
 		var b strings.Builder
 		b.WriteString(vpath.Show(path) + "\n")
+		nodes = slices.DeleteFunc(nodes, func(k store.Node) bool { return strings.Count(k.Path, "/")-base >= depth })
 		// Children follow their folder: order by path segments, not raw bytes.
 		sortTree(nodes)
 		for _, k := range nodes {
-			level := strings.Count(k.Path, "/") - base
-			if level < depth {
-				b.WriteString(strings.Repeat("  ", level+1) + entry(k, false) + "\n")
+			for range strings.Count(k.Path, "/") - base + 1 {
+				b.WriteString("  ")
 			}
+			b.WriteString(entry(k, false))
+			b.WriteByte('\n')
 		}
 		out = b.String()
 		s.noteIndex(tx, path)

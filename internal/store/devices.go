@@ -39,12 +39,15 @@ func (s *Store) AddDevice(ctx context.Context, label string, hash []byte) error 
 
 // UseDevice returns the signed-in device with this hash and marks it used.
 func (s *Store) UseDevice(ctx context.Context, hash []byte) (int64, bool, error) {
-	var id int64
+	var id, used int64
 	now := s.Now()
-	err := s.db.QueryRowContext(ctx, `UPDATE devices SET last_used=? WHERE hash=? AND last_used>? RETURNING id`,
-		now.Unix(), hash, now.Add(-DeviceIdle).Unix()).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `SELECT id,last_used FROM devices WHERE hash=? AND last_used>?`,
+		hash, now.Add(-DeviceIdle).Unix()).Scan(&id, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
+	}
+	if err == nil && stale(used, now.Unix()) {
+		_, err = s.db.ExecContext(ctx, `UPDATE devices SET last_used=? WHERE id=?`, now.Unix(), id)
 	}
 	return id, err == nil, err
 }

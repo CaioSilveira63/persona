@@ -5,40 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vpath"
 )
-
-type webNode struct {
-	Path    string    `json:"path"`
-	Dir     bool      `json:"dir"`
-	Updated time.Time `json:"updated"`
-}
-
-func (s *Server) webTree(w http.ResponseWriter, r *http.Request, _ int64) {
-	nodes := []webNode{}
-	err := s.store.Tx(r.Context(), func(tx *sql.Tx) error {
-		all, err := s.store.Walk(r.Context(), tx, "")
-		if err != nil {
-			return err
-		}
-		for _, n := range all {
-			// The markdown editor cannot save a project file.
-			if vpath.IsProject(n.Path) {
-				continue
-			}
-			nodes = append(nodes, webNode{n.Path, n.Dir, n.Updated})
-		}
-		return nil
-	})
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"nodes": nodes})
-}
 
 func (s *Server) webFile(w http.ResponseWriter, r *http.Request, _ int64) {
 	var n store.Node
@@ -119,7 +89,7 @@ func (s *Server) webMove(w http.ResponseWriter, r *http.Request, _ int64) {
 		if err != nil {
 			return err
 		}
-		if _, err := s.store.Get(r.Context(), tx, to); err == nil {
+		if _, err := s.store.Stat(r.Context(), tx, to); err == nil {
 			return errors.New("something with that name already exists there")
 		}
 		return nil

@@ -55,9 +55,6 @@ func New(db *store.Store, key string) (*Vault, error) {
 	}
 	v := &Vault{db: db, aead: aead}
 	db.Guard, db.Redact = v.guard, v.redact
-	if err := v.migrate(context.Background()); err != nil {
-		return nil, fmt.Errorf("migrate the vault: %w", err)
-	}
 	return v, nil
 }
 

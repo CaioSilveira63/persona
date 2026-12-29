@@ -24,17 +24,18 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+type rpcResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
 func rpcReply(w http.ResponseWriter, id json.RawMessage, result any, e *rpcError) {
 	if id == nil {
 		id = json.RawMessage("null")
 	}
-	out := map[string]any{"jsonrpc": "2.0", "id": id}
-	if e != nil {
-		out["error"] = e
-	} else {
-		out["result"] = result
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, rpcResponse{"2.0", id, result, e})
 }
 
 // mcp is a stateless Streamable HTTP endpoint answering with plain JSON.
@@ -75,7 +76,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, conn string) {
 	case "ping":
 		rpcReply(w, req.ID, map[string]any{}, nil)
 	case "tools/list":
-		rpcReply(w, req.ID, map[string]any{"tools": toolList}, nil)
+		rpcReply(w, req.ID, toolsReply, nil)
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`

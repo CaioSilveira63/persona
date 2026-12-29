@@ -8,7 +8,7 @@
   import TreeNode from './TreeNode.svelte';
 
   let { node, depth, selected, forceOpen } = $props();
-  const open = $derived(node.dir && (forceOpen || tree.expanded.includes(node.path)));
+  const open = $derived(node.dir && (forceOpen || tree.expanded.has(node.path)));
   const project = $derived(node.dir ? find(node.path) : undefined);
   const on = $derived(selected === node.path);
   const colors = $derived(on ? look(node.path) : null);

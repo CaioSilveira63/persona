@@ -1,15 +1,21 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import Editor from '../editor/Editor.svelte';
   import { query } from '../lib/api.js';
   import { createSaver } from '../lib/saver.js';
   import { tree } from '../lib/tree.svelte.js';
   import Notice from '../ui/Notice.svelte';
 
+  // Most of the app's code is the editor, so it comes with the first note.
+  const loadEditor = () =>
+    import('../editor/Editor.svelte').catch(() => {
+      throw new Error('the editor did not load. Reload the page.');
+    });
+
   // The screen is recreated for each path, so it never changes under it.
   let { path, onedit } = $props();
   const file = untrack(() => path);
 
+  let Editor = $state.raw(null);
   let content = $state(null);
   let status = $state('');
   let problem = $state('');
@@ -22,7 +28,8 @@
   async function load() {
     loading = true;
     try {
-      const data = await query('file', { path: file });
+      const [data, module] = await Promise.all([query('file', { path: file }), loadEditor()]);
+      Editor = module.default;
       saver?.close();
       saver = createSaver({
         path: file,
