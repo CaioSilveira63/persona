@@ -50,32 +50,36 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	if name != "backup/restore" { // sets its own limit
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	}
 	handler(s, w, r, device)
 }
 
 var webRoutes = map[string]webHandler{
-	"GET session":        (*Server).webSession,
-	"POST logout":        (*Server).webLogout,
-	"GET tree":           (*Server).webTree,
-	"GET file":           (*Server).webFile,
-	"PUT file":           (*Server).webSave,
-	"POST folder":        (*Server).webMkdir,
-	"POST move":          (*Server).webMove,
-	"POST delete":        (*Server).webDelete,
-	"GET history":        (*Server).webHistory,
-	"GET version":        (*Server).webVersion,
-	"POST restore":       (*Server).webRestore,
-	"GET vault":          (*Server).webVault,
-	"PUT vault":          (*Server).webVaultSet,
-	"POST vault/reveal":  (*Server).webVaultReveal,
-	"POST vault/delete":  (*Server).webVaultDelete,
-	"GET devices":        (*Server).webDevices,
-	"POST device/revoke": (*Server).webDeviceRevoke,
-	"POST agent/revoke":  (*Server).webAgentRevoke,
-	"POST agent":         hashing((*Server).webAgentCreate),
-	"POST password":      hashing((*Server).webPassword),
-	"GET export":         (*Server).webExport,
+	"GET session":         (*Server).webSession,
+	"POST logout":         (*Server).webLogout,
+	"GET tree":            (*Server).webTree,
+	"GET file":            (*Server).webFile,
+	"PUT file":            (*Server).webSave,
+	"POST folder":         (*Server).webMkdir,
+	"POST move":           (*Server).webMove,
+	"POST delete":         (*Server).webDelete,
+	"GET history":         (*Server).webHistory,
+	"GET version":         (*Server).webVersion,
+	"POST restore":        (*Server).webRestore,
+	"GET vault":           (*Server).webVault,
+	"PUT vault":           (*Server).webVaultSet,
+	"POST vault/reveal":   (*Server).webVaultReveal,
+	"POST vault/delete":   (*Server).webVaultDelete,
+	"GET devices":         (*Server).webDevices,
+	"POST device/revoke":  (*Server).webDeviceRevoke,
+	"POST agent/revoke":   (*Server).webAgentRevoke,
+	"POST agent":          hashing((*Server).webAgentCreate),
+	"POST password":       hashing((*Server).webPassword),
+	"GET export":          (*Server).webExport,
+	"GET backup":          (*Server).webBackup,
+	"POST backup/restore": (*Server).webBackupRestore,
 }
 
 // hashing bounds how many password hashes run at once, as each takes memory.

@@ -37,7 +37,8 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 
 ## Storage
 - `nodes` holds the tree (path, size, revision) and `files` the contents, so listing never reads a note.
-- The schema version is SQLite's `user_version`. An older database is converted when the server starts (`internal/store/migrate.go`); an earlier program cannot read it afterwards.
+- The schema version is SQLite's `user_version`. Missing migrations run when the server starts, in one transaction, after a backup; without the backup the server does not start. To change the schema, append a function to `migrations` (`internal/store/migrate.go`). An earlier program cannot read the result.
+- Backups are whole database files, checked after writing. A restore keeps the current password, connections and audit log, so it cannot revive a revoked connection.
 - The last use of a connection or device is exact to a minute, so a read does not write to the disk.
 
 ## Projects
@@ -54,7 +55,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - Entries live outside the tree. Files hold references, `vault:<name>`; the vault knows nothing about the files.
 - Names are flat (no slashes). A new entry needs a one-line description, stored in the clear; a new value keeps it. Entries are not renamed, as that would break references.
 - AES-256-GCM, with the entry name bound as associated data. The key comes from an environment variable or a file, never from the database.
-- A different valid key is not detected at startup: old values then fail to decrypt. See [the vault key](maintain.md#the-vault-key).
+- A different valid key does not stop the server: it logs how many entries it cannot read. See [the vault key](maintain.md#the-vault-key).
 - A value from stdin or a heredoc loses the final line break only when it is a single line; multi-line values such as keys keep it.
 - Writes containing a stored value of 8 characters or more are refused; `vault set` warns if files already contain it. Shorter values are not checked.
 - Versions kept in history have stored values replaced by `[redacted vault:...]`, both when a version is saved and on `vault set`.

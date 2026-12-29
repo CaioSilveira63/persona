@@ -15,8 +15,8 @@ export async function call(method, url, body, { keepalive = false } = {}) {
   const res = await fetch(url, {
     method,
     keepalive,
-    headers: { 'X-Persona-Web': '1', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'X-Persona-Web': '1', 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   });
   if (res.status === 204) return null;
   if (res.ok) return res.headers.get('Content-Type')?.startsWith('application/json') ? res.json() : res.blob();

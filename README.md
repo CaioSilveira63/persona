@@ -63,6 +63,7 @@ Persona is one Go program with a SQLite database. The same binary is the server,
 | `internal/store`, `internal/vpath`, `internal/links` | database, paths, links between files |
 | `internal/vault`, `internal/auth` | encryption of secrets; passwords, tokens, login limits |
 | `internal/cli`, `internal/admin` | the remote client; commands run on the server |
+| `internal/backup` | daily copies of the database, restore |
 | `internal/local`, `install.sh` | installing on your own computer, as a service |
 | `web`, `internal/webui` | the web page, and its built form inside the binary |
 

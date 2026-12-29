@@ -26,7 +26,10 @@ type Store struct {
 }
 
 // Open creates or opens the database and seeds the root guide on first use.
-func Open(path string) (*Store, error) {
+func Open(path string) (*Store, error) { return OpenWith(path, nil) }
+
+// OpenWith is Open with a step to run before an existing database is upgraded.
+func OpenWith(path string, beforeUpgrade func(*Store) error) (*Store, error) {
 	q := url.Values{}
 	for _, p := range []string{"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(NORMAL)", "secure_delete(1)",
 		// Keeps the log beside the database near 1 MB.
@@ -40,7 +43,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, Now: time.Now}
-	if err := s.prepare(context.Background()); err != nil {
+	if err := s.prepare(context.Background(), beforeUpgrade); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}

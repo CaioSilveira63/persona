@@ -8,7 +8,7 @@ Svelte 5 with its own styles (`web/src/app.css` holds the colors and shared clas
 - Project (`/p/<folder>`): description, status, now, open tasks, decisions, repos and dev locations. Empty sections are left out, as in `project show`. Read only: agents change projects through the commands.
 - File: the rich editor. Saves by itself; a change made elsewhere stops the save and asks to reload.
 - Vault: one list with descriptions; show, copy, add, replace, delete. `/reveal/<name>` highlights one entry.
-- Settings: the MCP link with a copy button and steps for Claude, ChatGPT, Claude Code and Codex (access key for apps without sign-in); agents and CLIs, and signed-in devices (last use, disconnect); change password, export, sign out.
+- Settings: the MCP link with a copy button and steps for Claude, ChatGPT, Claude Code and Codex (access key for apps without sign-in); agents and CLIs, and signed-in devices (last use, disconnect); backup (download the file, restore from it); change password, export, sign out.
 - Setup (`/setup`): the first visit, opened by the setup link; asks the username and password to create.
 - Sign-in for apps (`/oauth/authorize`): opened by an app adding the link; asks the connection name, username and password.
 
