@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vault"
 )
 
@@ -108,23 +109,13 @@ func (s *session) vaultSet(name string, args []string, input *string) (string, e
 		if guarded == "" {
 			return nil
 		}
-		nodes, err := s.Store.Walk(s.ctx, tx, "")
-		if err != nil {
-			return err
-		}
-		for _, node := range nodes {
-			if node.Dir || len(leaked) >= maxWarned {
-				continue
+		forms := vault.Forms(guarded)
+		return s.Store.Files(s.ctx, tx, "", func(n store.Node) error {
+			if len(leaked) < maxWarned && slices.ContainsFunc(forms, func(form string) bool { return strings.Contains(n.Content, form) }) {
+				leaked = append(leaked, "/"+n.Path)
 			}
-			full, err := s.Store.Get(s.ctx, tx, node.Path)
-			if err != nil {
-				return err
-			}
-			if slices.ContainsFunc(vault.Forms(guarded), func(form string) bool { return strings.Contains(full.Content, form) }) {
-				leaked = append(leaked, "/"+node.Path)
-			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return "", err

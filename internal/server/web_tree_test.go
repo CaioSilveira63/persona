@@ -22,7 +22,7 @@ type listedProject struct {
 
 func listProjects(t *testing.T, web func(string, string, string) (int, string)) []listedProject {
 	t.Helper()
-	status, body := web("GET", "projects", "")
+	status, body := web("GET", "tree", "")
 	if status != 200 {
 		t.Fatal("projects", status, body)
 	}
@@ -43,13 +43,13 @@ func TestWebProjects(t *testing.T) {
 			t.Fatal(args, err)
 		}
 	}
-	if status, _ := web("GET", "projects", ""); status != 401 {
+	if status, _ := web("GET", "tree", ""); status != 401 {
 		t.Fatal("projects without login", status)
 	}
 	if status, _ := web("POST", "login", `{"username":"alice","password":"`+password+`"}`); status != 200 {
 		t.Fatal("login", status)
 	}
-	if status, body := web("GET", "projects", ""); status != 200 || strings.TrimSpace(body) != `{"projects":[]}` {
+	if status, body := web("GET", "tree", ""); status != 200 || !strings.Contains(body, `"projects":[]`) {
 		t.Fatal("empty list", status, body)
 	}
 
@@ -83,7 +83,7 @@ func TestWebProjects(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	status, body := web("GET", "projects", "")
+	status, body := web("GET", "tree", "")
 	var raw struct{ Projects []map[string]any }
 	if status != 200 || json.Unmarshal([]byte(body), &raw) != nil || len(raw.Projects) != 4 {
 		t.Fatal("broken project", status, body)
@@ -114,6 +114,35 @@ func TestProjectUIRoutes(t *testing.T) {
 	for _, p := range []string{"/projects", "/p/x"} {
 		if status, got, body := get(p); status != 200 || got != csp || body != want {
 			t.Fatal(p, status)
+		}
+	}
+}
+
+// A browser that already has the current revision gets no body, and every kind
+// of change ends that.
+func TestWebTreeSince(t *testing.T) {
+	srv, h := start(t)
+	web := browser(t, h.URL)
+	web("POST", "login", `{"username":"alice","password":"`+password+`"}`)
+	rev := func() string {
+		t.Helper()
+		_, body := web("GET", "tree", "")
+		var out struct{ Rev json.Number }
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Rev.String()
+	}
+	for _, args := range [][]string{{"mkdir", "/a"}, {"project", "create", "/a/p", "P"}, {"mv", "/a", "/b"}, {"rm", "-r", "/b"}} {
+		before := rev()
+		if status, body := web("GET", "tree?since="+before, ""); status != 204 || body != "" {
+			t.Fatal("unchanged", status, body)
+		}
+		if _, err := srv.app.ExecArgs(t.Context(), args, nil, "t"); err != nil {
+			t.Fatal(args, err)
+		}
+		if status, _ := web("GET", "tree?since="+before, ""); status != 200 {
+			t.Fatal("after", args, status)
 		}
 	}
 }

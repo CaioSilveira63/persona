@@ -6,6 +6,8 @@
 curl -fsSL https://30doradus.dev/persona/install.sh | sh
 ```
 
+This command works from the next release on. Until then, use [Docker](#docker).
+
 This downloads Persona, starts it, and opens a page where you choose your username and password. From then on it starts when you log in.
 
 Persona answers only on this computer, usually at <http://localhost:8080>. The installer shows the address. Next: [connect an assistant](connect.md).

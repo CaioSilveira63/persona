@@ -25,6 +25,8 @@ On macOS and Linux:
 curl -fsSL https://30doradus.dev/persona/install.sh | sh
 ```
 
+This command works from the next release on. Until then, use [Docker](docs/install.md).
+
 It starts Persona and opens a page where you choose your username and password. For Windows and Docker, see [Install](docs/install.md).
 
 ## Connect an assistant
@@ -63,10 +65,25 @@ Persona is one Go program with a SQLite database. The same binary is the server,
 | `internal/store`, `internal/vpath`, `internal/links` | database, paths, links between files |
 | `internal/vault`, `internal/auth` | encryption of secrets; passwords, tokens, login limits |
 | `internal/cli`, `internal/admin` | the remote client; commands run on the server |
+| `internal/backup` | daily copies of the database, restore |
 | `internal/local`, `install.sh` | installing on your own computer, as a service |
 | `web`, `internal/webui` | the web page, and its built form inside the binary |
 
 More in [Design](docs/design.md), [Projects](docs/projects.md) and [Web UI](docs/web-ui.md). To run it from source or send a change, see [Contributing](CONTRIBUTING.md).
+
+## Footprint
+
+Measured with `bench/bench.py` on a tree of 1,000 notes (2.4 MB) and 20 projects, one request at a time over HTTP.
+
+| | |
+|---|---|
+| Program, web page and database engine included | about 12 MB |
+| Memory | 16 MB when started, 26 MB after the benchmark |
+| CPU when idle | none measurable |
+| Read a note | 0.5 ms |
+| Edit a note | 1.2 ms |
+| Search every note | 9 ms, 15 ms ignoring case |
+| Web page, first visit | about 100 KB, fonts included; the editor adds 152 KB with the first note |
 
 ## Licence
 

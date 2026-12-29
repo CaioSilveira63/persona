@@ -55,9 +55,6 @@ func New(db *store.Store, key string) (*Vault, error) {
 	}
 	v := &Vault{db: db, aead: aead}
 	db.Guard, db.Redact = v.guard, v.redact
-	if err := v.migrate(context.Background()); err != nil {
-		return nil, fmt.Errorf("migrate the vault: %w", err)
-	}
 	return v, nil
 }
 
@@ -76,6 +73,20 @@ func (v *Vault) open(e store.Secret) (string, error) {
 		return "", fmt.Errorf("vault:%s cannot be decrypted with the current key", e.Name)
 	}
 	return string(plain), nil
+}
+
+// Unreadable counts the entries the current key does not open.
+func (v *Vault) Unreadable(ctx context.Context) (n int, err error) {
+	err = v.db.Tx(ctx, func(tx *sql.Tx) error {
+		all, err := v.db.Secrets(ctx, tx)
+		for _, e := range all {
+			if _, err := v.open(e); err != nil {
+				n++
+			}
+		}
+		return err
+	})
+	return n, err
 }
 
 // seal encrypts a value, bound to the entry name.

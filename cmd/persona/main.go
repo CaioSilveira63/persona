@@ -39,12 +39,7 @@ func main() {
 	case len(args) == 1 && args[0] == "healthcheck":
 		err = healthcheck(env("PERSONA_LISTEN", defaultListen))
 	case len(args) > 0 && args[0] == "admin":
-		loadInstalled()
-		db, openErr := openStore()
-		if err = openErr; err == nil {
-			err = admin.Run(db, args[1:])
-			db.Close()
-		}
+		err = runAdmin(args[1:])
 	default:
 		err = cli.Run(args)
 	}
@@ -52,4 +47,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "persona:", err)
 		os.Exit(1)
 	}
+}
+
+func runAdmin(args []string) error {
+	privateFiles()
+	loadInstalled()
+	backups := openBackups()
+	// Restoring is for when the database may not open, too.
+	if done, err := admin.Restore(backups, args); done {
+		return err
+	}
+	db, err := openStore(backups)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return admin.Run(db, backups, args)
 }

@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// HistoryRetention is how long previous file versions are kept.
+const HistoryRetention = 90 * 24 * time.Hour
+
 // Version is the content a file had before a change.
 type Version struct {
 	ID      int64
@@ -33,6 +36,15 @@ func (s *Store) keep(ctx context.Context, tx Querier, path, content, conn, op st
 	return err
 }
 
+// keepCurrent keeps the stored content of a file about to move or go away.
+func (s *Store) keepCurrent(ctx context.Context, tx Querier, n Node, conn, op string) error {
+	var content string
+	if err := tx.QueryRowContext(ctx, `SELECT content FROM files WHERE id=?`, n.id).Scan(&content); err != nil {
+		return err
+	}
+	return s.keep(ctx, tx, n.Path, content, conn, op)
+}
+
 // Scrub replaces value in every kept version.
 func (s *Store) Scrub(ctx context.Context, tx Querier, value, replacement string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE versions SET content=replace(content,?,?) WHERE instr(content,?)>0`,
@@ -43,7 +55,7 @@ func (s *Store) Scrub(ctx context.Context, tx Querier, value, replacement string
 // History lists the newest versions under path ("" for everything), without content.
 func (s *Store) History(ctx context.Context, tx Querier, path string, limit int) ([]Version, error) {
 	lo, hi := below(path)
-	rows, err := tx.QueryContext(ctx, `SELECT id,path,length(CAST(content AS BLOB)),at,conn,op FROM versions
+	rows, err := tx.QueryContext(ctx, `SELECT id,path,at,conn,op FROM versions
 		WHERE (path=? OR (path>=? AND path<?)) AND at>=? ORDER BY id DESC LIMIT ?`,
 		path, lo, hi, s.Now().Add(-HistoryRetention).Unix(), limit)
 	if err != nil {
@@ -53,9 +65,8 @@ func (s *Store) History(ctx context.Context, tx Querier, path string, limit int)
 	var out []Version
 	for rows.Next() {
 		var v Version
-		var size int
 		var at int64
-		if err := rows.Scan(&v.ID, &v.Path, &size, &at, &v.Conn, &v.Op); err != nil {
+		if err := rows.Scan(&v.ID, &v.Path, &at, &v.Conn, &v.Op); err != nil {
 			return nil, err
 		}
 		v.At = time.Unix(at, 0).UTC()

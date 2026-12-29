@@ -10,7 +10,7 @@ import (
 // webConn is how changes made in the browser appear in history and audit.
 const webConn = "web"
 
-type webHandler func(w http.ResponseWriter, r *http.Request, device int64)
+type webHandler func(s *Server, w http.ResponseWriter, r *http.Request, device int64)
 
 // web serves /api/web/, the API of the browser UI, authenticated by a device
 // cookie instead of a connection token.
@@ -38,7 +38,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	handler := s.webRoutes()[r.Method+" "+name]
+	handler := webRoutes[r.Method+" "+name]
 	if !ok || handler == nil {
 		unauthorized(w)
 		return
@@ -50,44 +50,45 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-	handler(w, r, device)
+	if name != "backup/restore" { // sets its own limit
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	}
+	handler(s, w, r, device)
 }
 
-func (s *Server) webRoutes() map[string]webHandler {
-	return map[string]webHandler{
-		"GET session":        s.webSession,
-		"POST logout":        s.webLogout,
-		"GET tree":           s.webTree,
-		"GET projects":       s.webProjects,
-		"GET file":           s.webFile,
-		"PUT file":           s.webSave,
-		"POST folder":        s.webMkdir,
-		"POST move":          s.webMove,
-		"POST delete":        s.webDelete,
-		"GET history":        s.webHistory,
-		"GET version":        s.webVersion,
-		"POST restore":       s.webRestore,
-		"GET vault":          s.webVault,
-		"PUT vault":          s.webVaultSet,
-		"POST vault/reveal":  s.webVaultReveal,
-		"POST vault/delete":  s.webVaultDelete,
-		"GET devices":        s.webDevices,
-		"POST device/revoke": s.webDeviceRevoke,
-		"POST agent/revoke":  s.webAgentRevoke,
-		"POST agent":         s.hashing(s.webAgentCreate),
-		"POST password":      s.hashing(s.webPassword),
-		"GET export":         s.webExport,
-	}
+var webRoutes = map[string]webHandler{
+	"GET session":         (*Server).webSession,
+	"POST logout":         (*Server).webLogout,
+	"GET tree":            (*Server).webTree,
+	"GET file":            (*Server).webFile,
+	"PUT file":            (*Server).webSave,
+	"POST folder":         (*Server).webMkdir,
+	"POST move":           (*Server).webMove,
+	"POST delete":         (*Server).webDelete,
+	"GET history":         (*Server).webHistory,
+	"GET version":         (*Server).webVersion,
+	"POST restore":        (*Server).webRestore,
+	"GET vault":           (*Server).webVault,
+	"PUT vault":           (*Server).webVaultSet,
+	"POST vault/reveal":   (*Server).webVaultReveal,
+	"POST vault/delete":   (*Server).webVaultDelete,
+	"GET devices":         (*Server).webDevices,
+	"POST device/revoke":  (*Server).webDeviceRevoke,
+	"POST agent/revoke":   (*Server).webAgentRevoke,
+	"POST agent":          hashing((*Server).webAgentCreate),
+	"POST password":       hashing((*Server).webPassword),
+	"GET export":          (*Server).webExport,
+	"GET backup":          (*Server).webBackup,
+	"POST backup/restore": (*Server).webBackupRestore,
 }
 
 // hashing bounds how many password hashes run at once, as each takes memory.
-func (s *Server) hashing(next webHandler) webHandler {
-	return func(w http.ResponseWriter, r *http.Request, device int64) {
+func hashing(next webHandler) webHandler {
+	return func(s *Server, w http.ResponseWriter, r *http.Request, device int64) {
 		select {
 		case s.logins <- struct{}{}:
 			defer func() { <-s.logins }()
-			next(w, r, device)
+			next(s, w, r, device)
 		default:
 			http.Error(w, "busy", http.StatusServiceUnavailable)
 		}

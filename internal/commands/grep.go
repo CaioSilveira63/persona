@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
+	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
 
+	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vpath"
 )
 
@@ -42,6 +44,27 @@ type grepper struct {
 	number, list, count, invert bool
 	out                         strings.Builder
 	matches                     int
+	// literal, when set, is text every matching line contains.
+	literal string
+	fold    bool
+}
+
+// skip reports whether content certainly has no match, which is much cheaper to
+// find out than matching each line.
+func (g *grepper) skip(content string) bool {
+	switch {
+	case g.literal == "" || g.invert || g.count:
+		return false
+	case g.fold:
+		// The long s is the one character that folds to an ASCII letter without
+		// being its upper case.
+		return !strings.Contains(strings.ToLower(content), g.literal) && !strings.Contains(content, "ſ")
+	}
+	return !strings.Contains(content, g.literal)
+}
+
+func isASCII(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) < 0
 }
 
 // excerpt shortens a long line around the match.
@@ -59,8 +82,14 @@ func (g *grepper) excerpt(l string) string {
 
 func (g *grepper) scan(name, content string) {
 	n := 0
-	for i, l := range lines(content) {
-		if g.ctx.Err() != nil {
+	if g.skip(content) {
+		return
+	}
+	i := 0
+	for l := range strings.Lines(content) {
+		l = strings.TrimSuffix(l, "\n")
+		i++
+		if i%1024 == 0 && g.ctx.Err() != nil {
 			return
 		}
 		if g.re.MatchString(l) == g.invert {
@@ -71,14 +100,14 @@ func (g *grepper) scan(name, content string) {
 			continue
 		}
 		g.matches++
-		prefix := ""
 		if name != "" {
-			prefix = name + ":"
+			g.out.WriteString(name + ":")
 		}
 		if g.number {
-			prefix += fmt.Sprintf("%d:", i+1)
+			g.out.WriteString(strconv.Itoa(i) + ":")
 		}
-		g.out.WriteString(prefix + g.excerpt(l) + "\n")
+		g.out.WriteString(g.excerpt(l))
+		g.out.WriteByte('\n')
 	}
 	switch {
 	case g.list && n > 0 && name != "":
@@ -107,20 +136,28 @@ func grep(s *session, args []string, input *string) (string, error) {
 	if len(pattern) > 500 {
 		return "", errors.New("pattern too long")
 	}
-	literal := ""
+	fold, literal := f.bools["i"], ""
 	if f.bools["F"] {
 		literal, pattern = pattern, regexp.QuoteMeta(pattern)
 	} else if regexp.QuoteMeta(pattern) == pattern {
 		literal = pattern
 	}
-	if f.bools["i"] {
+	if fold {
 		pattern = "(?i)" + pattern
+		if literal = strings.ToLower(literal); !isASCII(literal) {
+			literal = ""
+		}
 	}
 	re, err := compile(pattern)
 	if err != nil {
 		return "", err
 	}
-	g := &grepper{ctx: s.ctx, re: re, number: f.bools["n"], list: f.bools["l"], count: f.bools["c"], invert: f.bools["v"]}
+	if literal == "" && !fold {
+		// Every match starts with this text, when the pattern has one.
+		literal, _ = re.LiteralPrefix()
+	}
+	g := &grepper{ctx: s.ctx, re: re, number: f.bools["n"], list: f.bools["l"], count: f.bools["c"], invert: f.bools["v"],
+		literal: literal, fold: fold}
 	if len(rest) == 0 {
 		if input != nil {
 			g.scan("", *input)
@@ -128,13 +165,9 @@ func grep(s *session, args []string, input *string) (string, error) {
 		}
 		rest = []string{"/"}
 	}
-	// The index only narrows which files can match.
-	if g.invert || g.count || !utf8.ValidString(literal) {
-		literal = ""
-	}
 	err = s.tx(func(tx *sql.Tx) error {
 		for _, arg := range rest {
-			if err := s.grepPath(tx, g, arg, literal, len(rest) > 1); err != nil {
+			if err := s.grepPath(tx, g, arg, len(rest) > 1); err != nil {
 				return err
 			}
 		}
@@ -147,7 +180,7 @@ func grep(s *session, args []string, input *string) (string, error) {
 	return out, err
 }
 
-func (s *session) grepPath(tx *sql.Tx, g *grepper, arg, literal string, many bool) error {
+func (s *session) grepPath(tx *sql.Tx, g *grepper, arg string, many bool) error {
 	path, err := cleanArg(arg)
 	if err != nil {
 		return err
@@ -164,33 +197,11 @@ func (s *session) grepPath(tx *sql.Tx, g *grepper, arg, literal string, many boo
 		g.scan(name, n.Content)
 		return nil
 	}
-	files, indexed, err := s.Store.Candidates(s.ctx, tx, path, literal)
-	if err != nil {
-		return err
-	}
-	if !indexed {
-		nodes, err := s.Store.Walk(s.ctx, tx, path)
-		if err != nil {
-			return err
-		}
-		for _, k := range nodes {
-			if !k.Dir {
-				files = append(files, k.Path)
-			}
-		}
-	}
-	for _, p := range files {
-		if err := s.ctx.Err(); err != nil {
-			return err
-		}
-		file, err := s.Store.Get(s.ctx, tx, p)
-		if err != nil {
-			return err
-		}
-		g.scan(vpath.Show(p), file.Content)
+	return s.Store.Files(s.ctx, tx, path, func(n store.Node) error {
+		g.scan(vpath.Show(n.Path), n.Content)
 		if g.out.Len() > maxPipe {
 			return errors.New("too many results; narrow the pattern")
 		}
-	}
-	return nil
+		return s.ctx.Err()
+	})
 }

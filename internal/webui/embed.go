@@ -9,11 +9,12 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-// Files is the built site. It is empty when the UI has not been built.
-func Files() fs.FS {
-	sub, err := fs.Sub(dist, "dist")
-	if err != nil {
-		panic(err) // the directory is embedded above
+// Open returns a file of the built site. The build replaces text files by their
+// gzip form, which compressed reports. Nothing is found before the UI is built.
+func Open(name string) (file fs.File, compressed bool, err error) {
+	if file, err = dist.Open("dist/" + name + ".gz"); err == nil {
+		return file, true, nil
 	}
-	return sub
+	file, err = dist.Open("dist/" + name)
+	return file, false, err
 }

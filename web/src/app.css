@@ -1,4 +1,13 @@
 /* The look of 30 Doradus: flat color, square corners, two typefaces. */
+
+/* One variable file, in place of a file for each weight. */
+@font-face {
+  font-family: 'Stack Sans Text';
+  font-weight: 200 700;
+  font-display: swap;
+  src: url('@fontsource-variable/stack-sans-text/files/stack-sans-text-latin-wght-normal.woff2') format('woff2');
+}
+
 :root {
   --night: #05051c;
   --ink: #0b0830;

@@ -29,7 +29,7 @@ func projectList(s *session, f flags) (out string, err error) {
 	}
 	location, located := f.values["dev-location"]
 	err = s.tx(func(tx *sql.Tx) error {
-		if n, err := s.Store.Get(s.ctx, tx, dir); err != nil {
+		if n, err := s.Store.Stat(s.ctx, tx, dir); err != nil {
 			return err
 		} else if !n.Dir {
 			return fmt.Errorf("%s is a file", vpath.Show(dir))
@@ -53,26 +53,18 @@ func projectList(s *session, f flags) (out string, err error) {
 // projectLines renders the projects at or below dir, last changed first. A file
 // that cannot be read is listed as such.
 func (s *session) projectLines(tx *sql.Tx, dir string, keep func(project.Project) bool) ([]string, error) {
-	nodes, err := s.Store.Walk(s.ctx, tx, dir)
-	if err != nil {
-		return nil, err
-	}
-	nodes = slices.DeleteFunc(nodes, func(n store.Node) bool { return n.Dir || !vpath.IsProject(n.Path) })
-	slices.SortFunc(nodes, func(a, b store.Node) int { return int(b.Rev - a.Rev) })
 	var lines []string
-	for _, n := range nodes {
+	err := s.Store.Projects(s.ctx, tx, dir, func(n store.Node) error {
 		folder := vpath.Parent(n.Path)
-		p, err := s.loadProject(tx, folder)
-		switch {
-		case s.ctx.Err() != nil:
-			return nil, errors.New("command took too long; narrow it")
-		case err != nil:
+		p, err := project.Parse(n.Content)
+		if err != nil {
 			lines = append(lines, vpath.Show(folder)+"  "+err.Error())
-		case keep(p):
+		} else if keep(p) {
 			lines = append(lines, projectLine(folder, p))
 		}
-	}
-	return lines, nil
+		return nil
+	})
+	return lines, err
 }
 
 // noteProjects attaches the active projects to a listing of the root.

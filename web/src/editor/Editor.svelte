@@ -35,6 +35,8 @@
   let dismissed = -1;
   let added = -1; // where the line made by + starts: its text searches the menu
   let hovered = $state.raw(null);
+  let mouse = null;
+  let frame = 0;
 
   const items = $derived.by(() => {
     if (!request) return [];
@@ -67,8 +69,22 @@
 
   function hover(event) {
     if (event.pointerType !== 'mouse' || event.buttons || !editor) return;
-    const block = blockAt(editor.view(), event.clientY);
+    mouse = event.clientY;
+    frame ||= requestAnimationFrame(findHovered);
+  }
+
+  // Measures every block, so at most once per frame.
+  function findHovered() {
+    frame = 0;
+    if (mouse === null || !editor) return;
+    const block = blockAt(editor.view(), mouse);
     if (block?.pos !== hovered?.pos || block?.node !== hovered?.node) hovered = block;
+  }
+
+  function leave(event) {
+    if (event.buttons) return;
+    mouse = null;
+    hovered = null;
   }
 
   function update(view) {
@@ -167,7 +183,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="canvas" bind:this={box} onpointermove={hover} onpointerleave={(e) => e.buttons || (hovered = null)}>
+<div class="canvas" bind:this={box} onpointermove={hover} onpointerleave={leave}>
   <div class="prose" bind:this={root}></div>
   {#if hovered}
     <BlockHandle block={hovered} {box} view={editor.view()} onadd={add} onmoved={() => (hovered = null)} />

@@ -392,3 +392,24 @@ func TestMultiLineValueKeepsFinalBreak(t *testing.T) {
 		}
 	}
 }
+
+// Skipping files by their text must not change what grep finds.
+func TestGrepSkipsOnlyWhatCannotMatch(t *testing.T) {
+	a, _ := newApp(t)
+	put(t, a, "/g/a.md", "one Vinho two\nMAÇÃ\n")
+	put(t, a, "/g/b.md", "a wi\u017fh\n")
+	for line, want := range map[string]string{
+		"grep -rl vinho /g":        "",
+		"grep -rli vinho /g":       "/g/a.md\n",
+		"grep -rli maçã /g":        "/g/a.md\n",
+		"grep -rli wish /g":        "/g/b.md\n",
+		"grep -rlE 'Vin[a-z]o' /g": "/g/a.md\n",
+		"grep -rlE '^one' /g":      "/g/a.md\n",
+		"grep -rc Vinho /g":        "/g/a.md:1\n/g/b.md:0\n",
+		"grep -rlv Vinho /g":       "/g/a.md\n/g/b.md\n",
+	} {
+		if got := run(t, a, line); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}

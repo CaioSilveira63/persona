@@ -25,7 +25,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - No current directory: paths start at the root.
 - Output is capped at 30 000 characters, a call at 5 seconds, a file at 256 KB, the tree at 20 000 entries and all file content together at 64 MB.
 - `ls` and `tree` attach the folder's `index.md`.
-- `grep` uses Go (RE2) patterns; an FTS5 trigram index narrows literal searches of 3 characters or more. Patterns that compile to more than 1000 instructions are refused.
+- `grep` uses Go (RE2) patterns; there is no search index. Every file is read, which takes about 10 ms for 2.4 MB of notes, while an index would cost most of the disk and of each save. Patterns that compile to more than 1000 instructions are refused.
 
 ## Files and history
 - Overwriting requires the version shown on read (`[/path vN]`). This is explicit and stateless, so agents sharing one connection cannot overwrite each other unnoticed. `edit` matches the exact current text and takes the version optionally.
@@ -34,6 +34,12 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - Moves and deletes are kept too; `restore <id>` puts a version back at its old path.
 - `mv` rewrites the absolute links to what it moves.
 - A new file has no previous version, so its author is recorded in the audit table (`file.create`).
+
+## Storage
+- `nodes` holds the tree (path, size, revision) and `files` the contents, so listing never reads a note.
+- The schema version is SQLite's `user_version`. Missing migrations run when the server starts, in one transaction, after a backup; without the backup the server does not start. To change the schema, append a function to `migrations` (`internal/store/migrate.go`). An earlier program cannot read the result.
+- Backups are whole database files, checked after writing. A restore keeps the current password, connections and audit log, so it cannot revive a revoked connection.
+- The last use of a connection or device is exact to a minute, so a read does not write to the disk.
 
 ## Projects
 - Creation times have one-second precision; an item created in the same second gets the next free one.
@@ -49,7 +55,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - Entries live outside the tree. Files hold references, `vault:<name>`; the vault knows nothing about the files.
 - Names are flat (no slashes). A new entry needs a one-line description, stored in the clear; a new value keeps it. Entries are not renamed, as that would break references.
 - AES-256-GCM, with the entry name bound as associated data. The key comes from an environment variable or a file, never from the database.
-- A different valid key is not detected at startup: old values then fail to decrypt. See [the vault key](maintain.md#the-vault-key).
+- A different valid key does not stop the server: it logs how many entries it cannot read. See [the vault key](maintain.md#the-vault-key).
 - A value from stdin or a heredoc loses the final line break only when it is a single line; multi-line values such as keys keep it.
 - Writes containing a stored value of 8 characters or more are refused; `vault set` warns if files already contain it. Shorter values are not checked.
 - Versions kept in history have stored values replaced by `[redacted vault:...]`, both when a version is saved and on `vault set`.

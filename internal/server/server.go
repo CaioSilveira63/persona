@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
 	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/store"
 )
@@ -34,6 +35,9 @@ type Config struct {
 	RequireProxy bool
 	// SetupCode lets its holder create the user, while there is none.
 	SetupCode string
+	Backups   *backup.Backups
+	// Restart starts the server over, which finishes a restore.
+	Restart func()
 }
 
 // Server handles every request.

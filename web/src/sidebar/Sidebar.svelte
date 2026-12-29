@@ -11,10 +11,8 @@
   let search = $state('');
 
   const text = $derived(search.trim().toLowerCase());
-  const entries = $derived.by(() => {
-    const root = buildTree(tree.nodes);
-    return text ? (filterTree(root, text)?.children ?? []) : root.children;
-  });
+  const root = $derived(buildTree(tree.nodes));
+  const entries = $derived(text ? (filterTree(root, text)?.children ?? []) : root.children);
 
   function rootMenu(event) {
     event.preventDefault();

@@ -1049,7 +1049,7 @@ SOFTWARE.
 ==============================================================================
 
 Stack Sans Notch and Stack Sans Text,
-from @fontsource/stack-sans-notch 6.0.0 and @fontsource/stack-sans-text 6.0.0
+from @fontsource/stack-sans-notch 6.0.0 and @fontsource-variable/stack-sans-text 6.0.0
 
 Copyright 2025 The Stack Sans Project Authors (https://github.com/DylanYoungKoto/Stack-Sans)
 

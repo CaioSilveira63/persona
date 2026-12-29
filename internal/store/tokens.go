@@ -53,17 +53,23 @@ func (s *Store) addToken(ctx context.Context, tx *sql.Tx, name string, hash []by
 // UseToken returns the live token with this hash and marks it used.
 func (s *Store) UseToken(ctx context.Context, hash []byte) (Token, bool, error) {
 	var t Token
+	var used int64
 	now := s.Now().Unix()
 	err := s.db.QueryRowContext(ctx,
-		`UPDATE tokens SET last_used=? WHERE hash=? AND expires_at>?
-		AND NOT EXISTS(SELECT 1 FROM grants WHERE token_id=tokens.id AND access_until<=?)
-		RETURNING id,name,EXISTS(SELECT 1 FROM grants WHERE token_id=tokens.id)`,
-		now, hash, now, now).Scan(&t.ID, &t.Name, &t.App)
+		`SELECT t.id,t.name,t.last_used,g.token_id IS NOT NULL FROM tokens t LEFT JOIN grants g ON g.token_id=t.id
+		WHERE t.hash=? AND t.expires_at>? AND (g.token_id IS NULL OR g.access_until>?)`,
+		hash, now, now).Scan(&t.ID, &t.Name, &used, &t.App)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, false, nil
 	}
+	if err == nil && stale(used, now) {
+		_, err = s.db.ExecContext(ctx, `UPDATE tokens SET last_used=? WHERE id=?`, now, t.ID)
+	}
 	return t, err == nil, err
 }
+
+// stale reports whether a recorded use is old enough to be written again.
+func stale(used, now int64) bool { return now-used >= int64(useStep/time.Second) || used > now }
 
 // Tokens lists live connections.
 func (s *Store) Tokens(ctx context.Context) ([]Token, error) {
