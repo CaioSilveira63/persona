@@ -25,6 +25,8 @@ On macOS and Linux:
 curl -fsSL https://30doradus.dev/persona/install.sh | sh
 ```
 
+This command works from the next release on. Until then, use [Docker](docs/install.md).
+
 It starts Persona and opens a page where you choose your username and password. For Windows and Docker, see [Install](docs/install.md).
 
 ## Connect an assistant
