@@ -6,7 +6,7 @@
   let shown = $state(false);
 </script>
 
-<div class="field">
+<div class={['field', { check: type === 'checkbox' }]}>
   <label for={id}>{label}</label>
   {#if options}
     <select {id} bind:value {...rest}>
@@ -14,6 +14,8 @@
     </select>
   {:else if type === 'textarea'}
     <textarea {id} rows="3" bind:value {...rest}></textarea>
+  {:else if type === 'checkbox'}
+    <input {id} type="checkbox" bind:checked={value} {...rest} />
   {:else if type === 'password'}
     <div class="secret">
       <input {id} type={shown ? 'text' : 'password'} bind:value {...rest} />
@@ -39,7 +41,25 @@
     font-weight: 500;
   }
 
-  input,
+  .check {
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+
+  .check label {
+    font-size: 1rem;
+  }
+
+  .check input {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--blue);
+  }
+
+  input:not([type='checkbox']),
   select,
   textarea {
     width: 100%;

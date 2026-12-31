@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
 	"github.com/CaioSilveira63/persona/internal/store"
 )
 
@@ -87,7 +88,12 @@ func (s *Server) webPassword(w http.ResponseWriter, r *http.Request, _ int64) {
 		fail(w, err)
 		return
 	}
-	if err = s.store.SetUser(r.Context(), name, hash); err == nil {
+	key, err := backup.NewKey(req.New)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if err = s.store.SetUser(r.Context(), name, hash, key); err == nil {
 		_, err = s.store.RevokeToken(r.Context(), 0)
 	}
 	if err == nil {

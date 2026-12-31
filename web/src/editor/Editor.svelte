@@ -1,12 +1,15 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { base, fromHref, href } from '../lib/paths.js';
+  import { addFiles } from '../lib/actions.js';
+  import { choose, isNote } from '../lib/files.js';
+  import { base, fromHref, href, parent } from '../lib/paths.js';
   import { openFile, toSide } from '../lib/router.svelte.js';
   import { tree } from '../lib/tree.svelte.js';
   import BlockHandle from './BlockHandle.svelte';
   import { addBelow, blockAt, blockOf } from './blocks.js';
   import { blocks } from './commands.js';
   import { createEditor } from './create.js';
+  import { insert, reference } from './files.js';
   import FormatBar from './FormatBar.svelte';
   import { join, split } from './markdown.js';
   import { applyMark } from './marks.js';
@@ -94,7 +97,7 @@
     if (request) {
       const at = view.coordsAtPos(request.from);
       const below = at.bottom + 264 < window.innerHeight;
-      position = { x: Math.min(at.left, window.innerWidth - 264), y: below ? at.bottom + 4 : Math.max(4, at.top - 264) };
+      position = { x: Math.min(at.left, window.innerWidth - 264), y: below ? at.bottom + 4 : at.top - 4, above: !below };
     }
     const { from, to, empty } = view.state.selection;
     if (empty || !view.hasFocus()) return (bar = null);
@@ -110,14 +113,25 @@
     request = null;
     added = -1;
     if (item.file) {
+      if (!isNote(item.file)) {
+        view.dispatch(view.state.tr.replaceWith(from, to, reference(view.state.schema, item.file)).setStoredMarks([]));
+        return view.focus();
+      }
       const mark = view.state.schema.marks.link.create({ href: href(item.file) });
       const text = view.state.schema.text(base(item.file).replace(/\.md$/, ''), [mark]);
       view.dispatch(view.state.tr.replaceWith(from, to, text).removeStoredMark(mark.type));
     } else {
       view.dispatch(view.state.tr.delete(from, to));
+      if (item.files) return choose({ multiple: true }).then((files) => bring(files, from));
       item.run(editor);
     }
     view.focus();
+  }
+
+  /** Stores files beside the note and shows them in it. */
+  async function bring(files, at) {
+    const added = await addFiles(parent(path), files);
+    if (added.length && editor) insert(editor.view(), added, at);
   }
 
   function key(event) {
@@ -166,6 +180,7 @@
       // Later, as the editor also loses the focus while Svelte takes it away.
       onBlur: () => queueMicrotask(() => (request = null)),
       onLink: follow,
+      onFiles: bring,
     });
     createEditor(root, body, [plugin]).then((created) => {
       if (gone) return created.destroy();

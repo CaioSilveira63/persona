@@ -2,7 +2,7 @@
 
 ## With the installer
 
-- **Update:** run the [install command](install.md#macos-and-linux) again.
+- **Update:** [make a backup](#backups), then run the [install command](install.md#macos-and-linux) again.
 - **Stop:** `persona uninstall`. Your data stays, and `persona install` starts it again.
 - **Settings:** edit `persona.env` in the [data folder](install.md#macos-and-linux), then run `persona install`. [Settings of the program](#settings-of-the-program) lists the variables.
 - **Back up and restore:** use [Settings](#backups). To move everything to another computer, stop Persona, copy the whole data folder, put it in the same place there and run `persona install`. The copy holds the key of your vault, so anyone who has it can read your secrets.
@@ -13,28 +13,33 @@ The rest of this page is for Docker, except where it says otherwise.
 
 ## Backups
 
-This works the same however you installed Persona.
+A backup is one encrypted file with your notes, projects, files, history and vault. **Persona keeps no copies and has no schedule**: make one regularly and before each update, and keep it on another machine.
 
-In **Settings**, **Download backup** gives you one file with your notes, projects, history and vault. **Restore from a file** brings all of it back. Your password, browsers and connected apps stay as they are now, so a connection you revoked does not return.
+**Make one**
 
-Keep the file private: notes in it are not encrypted. Vault values in it are, and need [the vault key](#the-vault-key), which is never in the file.
+- In **Settings**, press **Full backup**, or **Choose what to include** to pick notes, files or vault.
+- From a [signed-in terminal](connect.md#command-line), run `persona backup [file] [--only notes,files,vault]`. This is the one to schedule.
 
-### On the server
+A backup opens only with the password your account had when it was made, even if you change it later. Nobody can recover a forgotten one. After updating from version 0.2 or earlier, sign in with your password once before the first backup.
 
-Persona also keeps copies by itself, in the `backups` folder beside the database: one a day, one before a new version changes the database, and one before any restore. It keeps the daily copies of the last 7 days and one a week for 4 weeks more, and the last 5 of each other kind. They are on the same disk as your data, so they do not replace a copy somewhere else.
+**Put one back**
 
-With Docker:
+- In **Settings**, press **Restore from a file**. You pick which parts to restore.
+- On the server, while Persona runs: `persona admin restore <file> [notes,files,vault]`. With Docker, copy the file in first:
 
-```sh
-docker compose exec persona /persona admin backup
-docker compose exec persona /persona admin backup list
-docker compose exec persona /persona admin restore <name>
-docker compose restart persona
-```
+  ```sh
+  docker run --rm -v persona_data:/data -v "$PWD":/backup:ro alpine install -o 99 -g 100 -m 600 /backup/my.personabackup /data/
+  docker compose exec persona /persona admin restore /data/my.personabackup
+  docker run --rm -v persona_data:/data alpine rm /data/my.personabackup
+  ```
 
-With the installer, use `persona admin` for the first three, and `persona install` to restart.
+Each part you pick replaces the current one entirely, and the others stay. Nothing changes unless the whole file is good. Your password, browsers, connected apps and storage limits stay as they are, so a connection you revoked does not return.
 
-If the database is damaged and Persona does not start, the restore keeps it as `persona.db.damaged-<date>`, signs everyone out and takes the password from the backup. With Docker, use `docker compose run --rm persona admin restore <name>` in that case.
+On a new machine, install Persona, create your user, restore, and connect your apps again. The vault key may be a different one.
+
+**From version 0.2 or earlier:** the `.db` files those versions made can still be restored, with the vault key they were made with. Persona no longer makes the daily copies in the `backups` folder. It does not delete the ones already there; delete them when you no longer need them, as their notes are not encrypted.
+
+**If the database is damaged** and Persona does not start: stop it, move `persona.db`, `persona.db-wal` and `persona.db-shm` out of the data folder, start it, create your user and restore a backup.
 
 ## With Docker
 
@@ -44,7 +49,7 @@ To stop Persona, run `docker compose down`; to start it again, `docker compose u
 
 ## Update
 
-[Copy everything](#copy-everything) first if you may want to go back to the older version. Then:
+[Make a backup](#backups) or [copy everything](#copy-everything) first if you may want to go back to the older version. Then:
 
 ```sh
 git pull
@@ -56,7 +61,7 @@ To stay on one release, set `PERSONA_VERSION` in `.env`, without the `v`, for ex
 
 ## Copy everything
 
-For another machine, or before an update. You need two things: the data and the vault key.
+An alternative to a [backup](#backups) that also keeps the password and connections. You need two things: the data and the vault key.
 
 1. Save the data. Persona is stopped for a moment, so the copy is complete:
 
@@ -72,7 +77,7 @@ For another machine, or before an update. You need two things: the data and the 
 
 3. Keep a copy of `.env`, or at least of `PERSONA_VAULT_KEY`, **apart from the backup**. The backup does not contain the key.
 
-**Export all files** in Settings and `persona export` give you a zip of your files. It has no vault, history or connections, so it does not replace a backup.
+**Export all files** in Settings and `persona export` give you a zip of your notes and files, not encrypted. It has no vault, history or connections, so it does not replace a backup.
 
 ## Restore the copy
 
@@ -166,8 +171,7 @@ The compose files set these for you. You need them only to run the program in an
 |---|---|---|
 | `PERSONA_VAULT_KEY` | none | Key of the vault. The server needs this or the next one |
 | `PERSONA_VAULT_KEY_FILE` | none | File holding the key, used in place of `PERSONA_VAULT_KEY` |
-| `PERSONA_DB` | `/data/persona.db` | Database file |
-| `PERSONA_BACKUP_DIR` | `backups`, beside the database | Folder of the [backups](#backups) |
+| `PERSONA_DB` | `/data/persona.db` | Database file. [Stored files](files.md) go in the `files` folder beside it |
 | `PERSONA_LISTEN` | `:8080` | Address and port the server listens on |
 | `PERSONA_BASE_URL` | `http://localhost:8080` | Address people and apps use. Sign-ins from any other are refused |
 | `PERSONA_PROXY_IP` | none | Address of the reverse proxy. Only its `CF-Connecting-IP` header is trusted, so the proxy must set that header itself |

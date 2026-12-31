@@ -1,5 +1,7 @@
 <script>
-  import { base } from '../lib/paths.js';
+  import { addFiles } from '../lib/actions.js';
+  import { hasFiles } from '../lib/files.js';
+  import { base, parent } from '../lib/paths.js';
   import { openFile, openProject, toSide } from '../lib/router.svelte.js';
   import { look, project as find, setExpanded, toggle, tree } from '../lib/tree.svelte.js';
   import { activeTab, keep } from '../panes/work.svelte.js';
@@ -28,15 +30,36 @@
     const box = event.currentTarget.getBoundingClientRect();
     openMenu(node, event.clientX || box.right, event.clientY || box.bottom);
   }
+  // Files dropped on a folder go in it; on a file, beside it.
+  let over = $state(false);
+  const dir = $derived(node.dir ? node.path : parent(node.path));
+
+  function drag(event) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    over = true;
+  }
+
+  function drop(event) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    over = false;
+    addFiles(dir, [...event.dataTransfer.files]);
+  }
 </script>
 
 <div role="treeitem" aria-expanded={node.dir ? open : undefined} aria-selected={on}>
   <div
-    class={['line', { selected: on, file: !node.dir }]}
+    class={['line', { selected: on, file: !node.dir, over }]}
     style:--indent="{0.75 + depth * 1.125}rem"
     style:background={colors?.background}
     style:color={colors?.color}
     oncontextmenu={menu}
+    ondragover={drag}
+    ondragleave={() => (over = false)}
+    ondrop={drop}
     role="presentation"
   >
     {#if node.dir}
@@ -68,6 +91,10 @@
 
   .line:not(.selected):hover {
     background: #1b1753;
+  }
+
+  .over {
+    box-shadow: inset 3px 0 var(--sky);
   }
 
   .file:not(.selected) {

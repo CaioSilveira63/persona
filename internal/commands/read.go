@@ -23,6 +23,9 @@ func (s *session) readFile(tx *sql.Tx, arg string) (string, error) {
 		return "", fmt.Errorf("%s is a folder; use ls", vpath.Show(path))
 	}
 	s.noteRev(path, n.Rev)
+	if n.Hash != "" {
+		return s.describe(tx, path, n.Hash)
+	}
 	return n.Content, nil
 }
 
@@ -62,6 +65,11 @@ func cat(s *session, args []string, input *string) (string, error) {
 	case len(f.args) > 0:
 		if contents, err = s.readFiles(f.args); err != nil {
 			return "", err
+		}
+		if len(f.args) == 1 {
+			if err := s.look(f.args[0]); err != nil {
+				return "", err
+			}
 		}
 	case input != nil:
 		contents = []string{*input}

@@ -23,6 +23,7 @@ type Node struct {
 	Size    int
 	Rev     int64
 	Updated time.Time
+	Hash    string // of a stored file; empty for notes, projects and folders
 	Content string
 }
 
@@ -30,19 +31,19 @@ type Node struct {
 type Querier = *sql.Tx
 
 const (
-	nodeColumns = `n.id,n.path,n.dir,n.size,n.rev,n.updated_at`
+	nodeColumns = `n.id,n.path,n.dir,n.size,n.rev,n.updated_at,n.hash`
 	withContent = nodeColumns + `,coalesce(f.content,'') FROM nodes n LEFT JOIN files f ON f.id=n.id`
 )
 
 // scan reads nodeColumns, then whatever extra holds.
 func (n *Node) scan(row interface{ Scan(...any) error }, extra ...any) error {
 	var at int64
-	err := row.Scan(append([]any{&n.id, &n.Path, &n.Dir, &n.Size, &n.Rev, &at}, extra...)...)
+	err := row.Scan(append([]any{&n.id, &n.Path, &n.Dir, &n.Size, &n.Rev, &at, &n.Hash}, extra...)...)
 	n.Updated = time.Unix(at, 0).UTC()
 	return err
 }
 
-// Get returns one node with its content.
+// Get returns one node with its content, which a stored file does not have.
 func (s *Store) Get(ctx context.Context, tx Querier, path string) (Node, error) {
 	if path == "" {
 		return Node{Dir: true}, nil
@@ -110,12 +111,12 @@ func list(rows *sql.Rows, err error) ([]Node, error) {
 	return out, rows.Err()
 }
 
-// Files visits every file under dir with its content, ordered by path. fn must
+// Files visits every note and project file under dir with its content, ordered by path. fn must
 // not write.
 func (s *Store) Files(ctx context.Context, tx Querier, dir string, fn func(Node) error) error {
 	lo, hi := below(dir)
 	return visit(fn)(tx.QueryContext(ctx,
-		`SELECT `+withContent+` WHERE n.path>=? AND n.path<? AND NOT n.dir ORDER BY n.path`, lo, hi))
+		`SELECT `+withContent+` WHERE n.path>=? AND n.path<? AND NOT n.dir AND n.hash='' ORDER BY n.path`, lo, hi))
 }
 
 // Projects visits every project file at or below dir, last changed first.

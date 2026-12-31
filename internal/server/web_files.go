@@ -12,6 +12,7 @@ import (
 
 func (s *Server) webFile(w http.ResponseWriter, r *http.Request, _ int64) {
 	var n store.Node
+	var blob store.Blob
 	err := s.read(r.Context(), func(tx *sql.Tx) error {
 		path, err := vpath.Clean(r.URL.Query().Get("path"))
 		if err != nil {
@@ -21,6 +22,9 @@ func (s *Server) webFile(w http.ResponseWriter, r *http.Request, _ int64) {
 		if err == nil && n.Dir {
 			err = errors.New("that is a folder")
 		}
+		if err == nil && n.Hash != "" {
+			blob, err = s.store.Blob(r.Context(), tx, n.Hash)
+		}
 		return err
 	})
 	switch {
@@ -29,7 +33,8 @@ func (s *Server) webFile(w http.ResponseWriter, r *http.Request, _ int64) {
 	case err != nil:
 		fail(w, err)
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"path": n.Path, "content": n.Content, "rev": n.Rev, "updated": n.Updated})
+		writeJSON(w, http.StatusOK, map[string]any{"path": n.Path, "content": n.Content, "rev": n.Rev, "updated": n.Updated,
+			"type": blob.Type, "size": n.Size})
 	}
 }
 

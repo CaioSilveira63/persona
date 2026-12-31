@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
 )
 
 const maxUsername = 64
@@ -43,7 +44,12 @@ func (s *Server) webSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	created, err := s.store.CreateUser(r.Context(), name, hash)
+	key, err := backup.NewKey(req.Password)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	created, err := s.store.CreateUser(r.Context(), name, hash, key)
 	if err != nil {
 		serverError(w, err)
 		return

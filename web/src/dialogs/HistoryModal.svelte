@@ -11,6 +11,8 @@
   let versions = $state(null);
   let shown = $state(null);
 
+  const isImage = $derived(/^image\/(png|jpeg|webp|gif)$/.test(shown?.type ?? ''));
+
   const ops = { write: 'edited', edit: 'edited', rm: 'deleted', mv: 'moved', restore: 'restored', link: 'updated a link', project: 'changed the project' };
 
   $effect(() => {
@@ -59,7 +61,13 @@
     </header>
     {#if shown}
       <p class="when">As it was before {dateTime(shown.at)}</p>
-      <pre>{shown.content || '(empty)'}</pre>
+      {#if isImage}
+        <img src="/api/web/stored?version={shown.id}" alt={shown.path} />
+      {:else if shown.type}
+        <p><a href="/api/web/stored?version={shown.id}&download=1" download>Download this version</a></p>
+      {:else}
+        <pre>{shown.content || '(empty)'}</pre>
+      {/if}
       <div class="buttons">
         <button class="btn ink" onclick={restore}>Restore this version</button>
         <button class="btn bare" onclick={() => (shown = null)}>Back to the list</button>
@@ -131,6 +139,16 @@
   li .btn {
     padding-right: 0.25rem;
     font-weight: 600;
+  }
+
+  img {
+    max-width: 100%;
+    max-height: 50vh;
+    object-fit: contain;
+  }
+
+  p a {
+    text-decoration: underline;
   }
 
   pre {

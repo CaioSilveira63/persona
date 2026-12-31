@@ -9,7 +9,7 @@
     values = Object.fromEntries((ui.dialog?.fields ?? []).map((f) => [f.name, f.value ?? '']));
   });
 
-  const complete = $derived(ui.dialog?.fields.every((f) => f.optional || f.options || values[f.name]?.trim()));
+  const complete = $derived(ui.dialog?.fields.every((f) => f.optional || f.options || f.type === 'checkbox' || values[f.name]?.trim()));
 
   function submit(event) {
     event.preventDefault();

@@ -52,15 +52,10 @@ func main() {
 func runAdmin(args []string) error {
 	privateFiles()
 	loadInstalled()
-	backups := openBackups()
-	// Restoring is for when the database may not open, too.
-	if done, err := admin.Restore(backups, args); done {
-		return err
-	}
-	db, err := openStore(backups)
+	app, err := openApp()
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	return admin.Run(db, backups, args)
+	defer app.Store.Close()
+	return admin.Run(app, besideDB("admin"), args)
 }

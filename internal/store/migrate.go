@@ -9,22 +9,16 @@ import (
 // migrations bring a database from one schema to the next; user_version counts
 // the ones already applied. A new database runs them all. To change the schema,
 // append a function here and leave the earlier ones as they are.
-var migrations = []func(context.Context, *sql.Tx) error{splitTree}
+var migrations = []func(context.Context, *sql.Tx) error{splitTree, addFiles}
 
 // prepare applies the missing migrations, all or none, and seeds a new database.
-// beforeUpgrade runs first when there is data to lose, and can stop it.
-func (s *Store) prepare(ctx context.Context, beforeUpgrade func(*Store) error) error {
+func (s *Store) prepare(ctx context.Context) error {
 	version, existing, err := inspect(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	if version == len(migrations) {
 		return nil
-	}
-	if existing && beforeUpgrade != nil {
-		if err := beforeUpgrade(s); err != nil {
-			return fmt.Errorf("back up before the upgrade: %w", err)
-		}
 	}
 	err = s.Tx(ctx, func(tx *sql.Tx) error {
 		for i, migrate := range migrations[version:] {

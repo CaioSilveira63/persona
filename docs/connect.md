@@ -120,10 +120,13 @@ persona edit /personal/wines.md "Wines I like" "Favourite wines"
 persona grep -ri wine /personal
 persona project create /trip "A week in Lisbon"
 persona project task add /trip "Book the hotel" --priority high
+persona put plan.png /house/
+persona get /house/plan.png
+persona backup
 persona export
 ```
 
-`persona export` saves your files as a zip, without the vault. `persona help` lists the commands for files, projects and the vault, and `persona --help` those of the CLI itself.
+`persona export` saves your notes and files as a zip, without the vault. `persona backup` saves everything in one encrypted file; see [Backups](maintain.md#backups). `persona help` lists the commands for files, projects and the vault, and `persona --help` those of the CLI itself.
 
 To overwrite a file, pass the version that `persona cat` shows, for example `persona write /personal/wines.md --version 4 < wines.md`. This stops you from replacing a change you have not seen.
 

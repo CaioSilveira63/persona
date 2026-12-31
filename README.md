@@ -4,7 +4,7 @@
 
 Persona is a small server you run yourself. It keeps what your assistants should know about you: preferences, notes, projects, and the passwords and tokens they need for their work. Claude, ChatGPT, Claude Code, Codex and other tools that support MCP can all read and update the same context, so you do not have to explain yourself again in each one.
 
-It is made for one person. Everything lives in one database file on your machine.
+It is made for one person. Everything lives on your machine: one database file, and a folder for images and other files.
 
 > Claude Code, Codex and other apps on the same computer work right after installing. ChatGPT and Claude on the web or phone also need [remote access](docs/remote-access.md).
 
@@ -12,10 +12,12 @@ It is made for one person. Everything lives in one database file on your machine
 
 - **Notes as files.** Your context is a tree of markdown files. Assistants find their way with familiar commands such as `ls`, `cat` and `grep`, which Persona interprets itself; nothing runs on the host.
 - **A guide in each folder.** An `index.md` tells assistants how that folder is organized. They get it when they list the folder.
+- **Images, PDFs and any other file.** They live beside the notes. Assistants see the images, and a terminal moves any file with `persona put` and `persona get`. See [Files](docs/files.md).
 - **Projects.** Status, tasks, decisions and links in the same shape everywhere, so an assistant sees what you have under way in its first call.
 - **A vault.** Passwords and tokens are encrypted and kept out of your notes, which mention them only by name.
 - **History.** Previous versions of files, deleted ones included, are kept for 90 days and can be restored.
-- **A web page to manage it all.** Read and edit notes, see projects, manage the vault, and disconnect any assistant.
+- **Encrypted backups.** One file with everything, or only the parts you pick, that opens with your password.
+- **A web page to manage it all.** Read and edit notes, add files, see projects, manage the vault, and disconnect any assistant.
 
 ## Install
 
@@ -45,6 +47,7 @@ Steps for the other apps and for the command line are in [Connect](docs/connect.
 - [Install](docs/install.md): macOS, Linux, Windows and Docker
 - [Remote access](docs/remote-access.md): a public address, for chat apps on the web and phone
 - [Connect](docs/connect.md): Claude, ChatGPT, Claude Code, Codex, other MCP clients and the CLI
+- [Files](docs/files.md): images, PDFs and others beside your notes
 - [Maintain](docs/maintain.md): update, back up, restore, reset the password, settings
 - [Security](SECURITY.md): how it protects your data, its limits, and how to report a problem
 
@@ -63,7 +66,8 @@ Persona is one Go program with a SQLite database. The same binary is the server,
 | `internal/store`, `internal/vpath`, `internal/links` | database, paths, links between files |
 | `internal/vault`, `internal/auth` | encryption of secrets; passwords, tokens, login limits |
 | `internal/cli`, `internal/admin` | the remote client; commands run on the server |
-| `internal/backup` | daily copies of the database, restore |
+| `internal/backup` | the encrypted backup file: make, restore |
+| `internal/bucket` | the bytes of files other than notes |
 | `internal/local`, `install.sh` | installing on your own computer, as a service |
 | `web`, `internal/webui` | the web page, and its built form inside the binary |
 
