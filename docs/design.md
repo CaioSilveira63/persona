@@ -4,7 +4,7 @@ What Persona does in detail, and the choices behind it. Goals: lean, secure, eas
 
 ## Overview
 - A single-user server that holds one person's context as a tree of concise markdown files, plus a vault. Agents reach it over MCP, terminals through a CLI, people through a web UI.
-- One Go binary and one SQLite database. The tree is virtual: there are no real files on disk.
+- One Go binary, one SQLite database, and a folder with the bytes of [files other than notes](files.md). The tree is virtual: its paths exist only in the database.
 - `index.md` is the main file of a folder: its rule book. Agents get it when they list the folder.
 - A new database starts with a root `index.md` with general rules, and an empty `/personal/` folder.
 - Tool names, descriptions and messages are in English. Content can be in any language.
@@ -29,7 +29,7 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 
 ## Files and history
 - Overwriting requires the version shown on read (`[/path vN]`). This is explicit and stateless, so agents sharing one connection cannot overwrite each other unnoticed. `edit` matches the exact current text and takes the version optionally.
-- Only `.md` files, and `project.json`.
+- `write` and `edit` take only `.md` files. Images, PDFs and others are stored whole; see [files.md](files.md).
 - Every change keeps the previous version for 90 days, with the time and the connection. `history` lists 50 versions, `-n` up to 500.
 - Moves and deletes are kept too; `restore <id>` puts a version back at its old path.
 - `mv` rewrites the absolute links to what it moves.
@@ -37,8 +37,11 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 
 ## Storage
 - `nodes` holds the tree (path, size, revision) and `files` the contents, so listing never reads a note.
-- The schema version is SQLite's `user_version`. Missing migrations run when the server starts, in one transaction, after a backup; without the backup the server does not start. To change the schema, append a function to `migrations` (`internal/store/migrate.go`). An earlier program cannot read the result.
-- Backups are whole database files, checked after writing. A restore keeps the current password, connections and audit log, so it cannot revive a revoked connection.
+- The schema version is SQLite's `user_version`. Missing migrations run when the server starts, in one transaction, so a failed one changes nothing. To change the schema, append a function to `migrations` (`internal/store/migrate.go`). An earlier program cannot read the result.
+- A backup is `PERSONA BACKUP 1`, a header with the date and the encrypted private key, then an [age](https://age-encryption.org) file holding a tar: manifest, vault, database, files. The code is in `internal/backup`.
+- Setting the password creates a key pair. The public key locks backups, so making one asks for nothing. The private key is stored only encrypted with the password (scrypt), and a copy goes in each backup. An account from before this gets its pair at the next sign-in.
+- Vault values are in the backup under that encryption, and are encrypted again with the server's own key on restore.
+- A restore keeps the current password, connections and audit log, so it cannot revive a revoked connection. The parts are replaced in one transaction.
 - The last use of a connection or device is exact to a minute, so a read does not write to the disk.
 
 ## Projects
@@ -84,4 +87,4 @@ Errors say what is supported. Large results are cut and say how to narrow them.
 - The server trusts `CF-Connecting-IP` only from the configured proxy. When a proxy is required, any other machine gets only `/health`.
 - The Caddy and Cloudflare setups give the proxy a fixed address on a private Docker network. Caddy sets the header itself, replacing what the client sent.
 - Container: `scratch` image, user 99:100, read-only, no capabilities.
-- The zip export has every file and leaves the vault out.
+- The zip export has every note and file and leaves the vault out.

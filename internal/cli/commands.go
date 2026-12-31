@@ -20,8 +20,12 @@ persona <command> [args]      the same commands as the MCP (persona help lists t
 persona write <path> [--version N] < file
 persona edit <path> <old> <new> [--all] [--version N]
 persona vault set <name> [-d <description>] value from a prompt or stdin
+persona put <local file> <path> [--version N]   store any file, such as an image or PDF
+persona get <path> [local file]
 persona run --env NAME=vault:<name> ... -- program [args]
-persona export [file.zip]
+persona export [file.zip]                   notes and files, readable; no vault
+persona backup [file] [--only notes,files,vault]
+                                            everything, encrypted; opens with your password
 persona token list | revoke <id>
 persona mcp                                 MCP over stdio, using this login
 persona version`
@@ -50,6 +54,12 @@ func Run(args []string) error {
 		return write(c, args[1:])
 	case "edit":
 		return edit(c, args[1:])
+	case "put":
+		return put(c, args[1:])
+	case "get":
+		return get(c, args[1:])
+	case "backup":
+		return makeBackup(c, args[1:])
 	case "run":
 		return runEnv(c, args[1:])
 	case "export":
@@ -135,18 +145,7 @@ func export(c config, args []string) error {
 	} else if len(args) > 1 {
 		return errors.New("usage: persona export [file.zip]")
 	}
-	status, data, err := c.call(http.MethodGet, "/api/export", nil)
-	if err != nil {
-		return err
-	}
-	if status != http.StatusOK {
-		return failure(status, data)
-	}
-	if err := writePrivate(name, data); err != nil {
-		return err
-	}
-	fmt.Printf("exported %d bytes to %s (vault not included)\n", len(data), name)
-	return nil
+	return c.download("/api/export", name)
 }
 
 func tokens(c config, args []string) error {

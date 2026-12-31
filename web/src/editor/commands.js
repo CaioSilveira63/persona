@@ -41,6 +41,7 @@ export const blocks = [
   { label: 'To-do list', words: 'task checkbox', icon: 'todo', run: block(todo, 'bullet_list', false) },
   { label: 'Bulleted list', words: 'ul', icon: 'bullets', keys: '-', run: block(command(wrapInBulletListCommand), 'bullet_list') },
   { label: 'Numbered list', words: 'ol', icon: 'numbers', keys: '1.', run: block(command(wrapInOrderedListCommand), 'ordered_list') },
+  { label: 'Image or file', words: 'photo picture pdf upload attachment', icon: 'upload', files: true },
   { label: 'Quote', words: 'blockquote', icon: 'quote', keys: '>', run: block(command(wrapInBlockquoteCommand)) },
   { label: 'Code', words: 'block', icon: 'code', keys: '```', run: block(command(createCodeBlockCommand)) },
   { label: 'Divider', words: 'line hr', icon: 'line', keys: '---', run: block(command(insertHrCommand)) },

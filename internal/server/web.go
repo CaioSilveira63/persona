@@ -15,11 +15,11 @@ type webHandler func(s *Server, w http.ResponseWriter, r *http.Request, device i
 // web serves /api/web/, the API of the browser UI, authenticated by a device
 // cookie instead of a connection token.
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get(webHeader) != "1" || !s.sameOrigin(r) {
+	name := strings.TrimPrefix(r.URL.Path, "/api/web/")
+	if !s.sameOrigin(r) || r.Header.Get(webHeader) != "1" && !linked(r, name) {
 		unauthorized(w)
 		return
 	}
-	name := strings.TrimPrefix(r.URL.Path, "/api/web/")
 	if name == "login" && r.Method == http.MethodPost {
 		s.withLoginBody(w, r, s.webLogin)
 		return
@@ -50,7 +50,7 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", http.StatusServiceUnavailable)
 		return
 	}
-	if name != "backup/restore" { // sets its own limit
+	if r.Method != http.MethodPut || name != "upload" { // sets its own limit
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	}
 	handler(s, w, r, device)
@@ -78,8 +78,29 @@ var webRoutes = map[string]webHandler{
 	"POST agent":          hashing((*Server).webAgentCreate),
 	"POST password":       hashing((*Server).webPassword),
 	"GET export":          (*Server).webExport,
+	"POST backup":         (*Server).webBackupMake,
 	"GET backup":          (*Server).webBackup,
+	"POST backup/check":   (*Server).webBackupCheck,
 	"POST backup/restore": (*Server).webBackupRestore,
+	"GET backup/status":   (*Server).webBackupStatus,
+	"GET storage":         (*Server).webStorageInfo,
+	"PUT storage":         (*Server).webStorageSet,
+	"POST upload":         func(s *Server, w http.ResponseWriter, r *http.Request, _ int64) { s.uploadStart(w, r) },
+	"PUT upload":          func(s *Server, w http.ResponseWriter, r *http.Request, _ int64) { s.uploadPiece(w, r) },
+	"DELETE upload":       func(s *Server, w http.ResponseWriter, r *http.Request, _ int64) { s.uploadCancel(w, r) },
+	"PUT stored":          func(s *Server, w http.ResponseWriter, r *http.Request, _ int64) { s.putFile(w, r, webConn) },
+	"GET stored":          func(s *Server, w http.ResponseWriter, r *http.Request, _ int64) { s.sendFile(w, r) },
+}
+
+// linked reports whether the page may load this by address, as images and
+// downloads are, without the header. They only read, and other sites get neither
+// the cookie nor the answer.
+func linked(r *http.Request, name string) bool {
+	if r.Method != http.MethodGet || name != "stored" && name != "backup" && name != "export" {
+		return false
+	}
+	site := r.Header.Get("Sec-Fetch-Site")
+	return site == "" || site == "same-origin" || site == "none"
 }
 
 // hashing bounds how many password hashes run at once, as each takes memory.

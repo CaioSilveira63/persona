@@ -92,7 +92,24 @@ jobs:
           docker compose up -d --wait --wait-timeout 90
           sh -e read-note.sh
 
-      - name: Back up and restore
+      - name: Store a file, make an encrypted backup and put it back
+        run: |
+          docker compose cp persona:/persona ./persona
+          export PERSONA_CONFIG=$PWD/cli.json
+          printf '{"url":"%s","token":"%s"}' "$URL" "$TOKEN" >cli.json
+          chmod 600 cli.json
+          head -c 20000000 /dev/urandom >big.bin
+          ./persona put big.bin /files/big.bin
+          ./persona backup full.personabackup
+          ./persona rm /files/big.bin
+          ./persona rm /smoke.md
+          docker run --rm -v persona_data:/data -v "$PWD":/backup:ro alpine install -o 99 -g 100 -m 600 /backup/full.personabackup /data/
+          printf '%s\n' "$SMOKE_PASSWORD" | docker compose exec -T persona /persona admin restore /data/full.personabackup
+          ./persona get /files/big.bin back.bin
+          cmp big.bin back.bin
+          sh -e read-note.sh
+
+      - name: Copy the volume and restore it
         run: |
           docker compose stop persona
           docker run --rm -v persona_data:/data:ro -v "$PWD":/backup alpine tar czf /backup/persona-backup.tgz -C /data .

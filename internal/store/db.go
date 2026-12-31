@@ -1,4 +1,5 @@
-// Package store keeps everything Persona owns in one SQLite database.
+// Package store keeps everything Persona owns in one SQLite database, except
+// the bytes of files other than notes, which are in a bucket.
 package store
 
 import (
@@ -26,10 +27,7 @@ type Store struct {
 }
 
 // Open creates or opens the database and seeds the root guide on first use.
-func Open(path string) (*Store, error) { return OpenWith(path, nil) }
-
-// OpenWith is Open with a step to run before an existing database is upgraded.
-func OpenWith(path string, beforeUpgrade func(*Store) error) (*Store, error) {
+func Open(path string) (*Store, error) {
 	q := url.Values{}
 	for _, p := range []string{"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(NORMAL)", "secure_delete(1)",
 		// Keeps the log beside the database near 1 MB.
@@ -43,7 +41,7 @@ func OpenWith(path string, beforeUpgrade func(*Store) error) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, Now: time.Now}
-	if err := s.prepare(context.Background(), beforeUpgrade); err != nil {
+	if err := s.prepare(context.Background()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}

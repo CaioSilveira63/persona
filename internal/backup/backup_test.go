@@ -1,25 +1,27 @@
 package backup
 
 import (
-	"context"
+	"bytes"
 	"database/sql"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/CaioSilveira63/persona/internal/bucket"
+	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/store"
+	"github.com/CaioSilveira63/persona/internal/vault"
 )
 
-func open(t *testing.T, file string) *store.Store {
-	t.Helper()
-	db, err := store.Open(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
+const (
+	password = "correct horse battery"
+	secret   = "s3cret-value-of-the-vault"
+	photo    = "\x89PNG\r\n\x1a\nphoto"
+)
+
+var everything = store.Parts{Notes: true, Files: true, Vault: true}
 
 func must(t *testing.T, err error) {
 	t.Helper()
@@ -28,175 +30,186 @@ func must(t *testing.T, err error) {
 	}
 }
 
-func put(t *testing.T, db *store.Store, content string) (rev int64) {
+// machine is a server of its own, with its own vault key.
+func machine(t *testing.T, key byte) (*commands.App, string) {
 	t.Helper()
-	must(t, db.Tx(t.Context(), func(tx *sql.Tx) error {
-		r, err := db.Put(t.Context(), tx, "a.md", content, "t", "write")
-		rev = int64(r)
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "p.db"))
+	must(t, err)
+	t.Cleanup(func() { db.Close() })
+	v, err := vault.New(db, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{key}, 32)))
+	must(t, err)
+	pair, err := NewKey(password)
+	must(t, err)
+	must(t, db.SetUser(t.Context(), "u", "hash", pair))
+	return &commands.App{Store: db, Vault: v, Bucket: bucket.NewFolder(filepath.Join(dir, "files"))}, dir
+}
+
+func run(t *testing.T, a *commands.App, line string) string {
+	t.Helper()
+	res, err := a.Exec(t.Context(), line, "t", true)
+	if err != nil {
+		t.Fatal(line, err)
+	}
+	return res.Output
+}
+
+func fill(t *testing.T, a *commands.App) {
+	t.Helper()
+	_, err := a.Write(t.Context(), "/house/note.md", "first\n", 0, "t")
+	must(t, err)
+	_, err = a.Edit(t.Context(), "/house/note.md", "first", "second", false, 0, "t")
+	must(t, err)
+	_, err = a.PutFile(t.Context(), "/photos/a.png", strings.NewReader(photo), 0, "t")
+	must(t, err)
+	run(t, a, "mkdir /empty")
+	run(t, a, "vault set token -d 'a token' "+secret)
+}
+
+func save(t *testing.T, a *commands.App, dir string, parts store.Parts) string {
+	t.Helper()
+	b, err := Prepare(t.Context(), a, filepath.Join(dir, "work"), parts)
+	must(t, err)
+	var out bytes.Buffer
+	must(t, b.Write(t.Context(), &out))
+	must(t, b.Close())
+	for _, plain := range []string{secret, "second", "photo", "casa"} {
+		if bytes.Contains(out.Bytes(), []byte(plain)) {
+			t.Fatal("readable in the backup:", plain)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Join(dir, "work")); len(left) != 0 {
+		t.Fatal("work files left", left)
+	}
+	file := filepath.Join(t.TempDir(), "b")
+	must(t, os.WriteFile(file, out.Bytes(), 0o600))
+	return file
+}
+
+func check(t *testing.T, a *commands.App) {
+	t.Helper()
+	if got := run(t, a, "cat /house/note.md"); got != "second\n" {
+		t.Fatal(got)
+	}
+	if got := run(t, a, "history /house/note.md"); !strings.Contains(got, "edit") {
+		t.Fatal(got)
+	}
+	if got := run(t, a, "vault get token"); !strings.Contains(got, secret) {
+		t.Fatal(got)
+	}
+	_, blob, body, err := a.OpenFile(t.Context(), "/photos/a.png", 0)
+	must(t, err)
+	defer body.Close()
+	if blob.Size != int64(len(photo)) {
+		t.Fatal(blob)
+	}
+	run(t, a, "ls /empty")
+}
+
+// A full backup brings everything to another machine, with another vault key.
+func TestFullBackup(t *testing.T) {
+	a, dir := machine(t, 1)
+	fill(t, a)
+	file := save(t, a, dir, everything)
+	b, other := machine(t, 2)
+	run(t, b, "mkdir /gone")
+	_, err := b.Write(t.Context(), "/house/note.md", "of the other machine", 0, "t")
+	must(t, err)
+	before := revision(t, b)
+
+	if err := Restore(t.Context(), b, other, file, "not the password", everything, "t"); err != ErrPassword {
+		t.Fatal(err)
+	}
+	m, err := Inspect(file, password)
+	must(t, err)
+	if m.Files != 1 || m.Entries != 1 || m.Parts != everything {
+		t.Fatal(m)
+	}
+	must(t, Restore(t.Context(), b, other, file, password, everything, "t"))
+	check(t, b)
+	if strings.Contains(run(t, b, "ls /"), "gone") {
+		t.Fatal("what was there is still there")
+	}
+	if revision(t, b) <= before {
+		t.Fatal("revisions went back")
+	}
+	if name, _, ok, _ := b.Store.User(t.Context()); !ok || name != "u" {
+		t.Fatal("the account is lost")
+	}
+	// Restoring again, over itself, works too.
+	must(t, Restore(t.Context(), b, other, file, password, everything, "t"))
+	check(t, b)
+}
+
+func revision(t *testing.T, a *commands.App) (rev int64) {
+	t.Helper()
+	must(t, a.Store.Tx(t.Context(), func(tx *sql.Tx) (err error) {
+		rev, err = a.Store.Revision(t.Context(), tx)
 		return err
 	}))
 	return rev
 }
 
-func read(t *testing.T, db *store.Store) (content string) {
-	t.Helper()
-	must(t, db.Tx(t.Context(), func(tx *sql.Tx) error {
-		n, err := db.Get(t.Context(), tx, "a.md")
-		content = n.Content
-		return err
-	}))
-	return content
-}
-
-func fixture(t *testing.T) (*Backups, string) {
-	file := filepath.Join(t.TempDir(), "p.db")
-	return New(file, filepath.Join(filepath.Dir(file), "backups")), file
-}
-
-// A restore brings the notes back but not who could get in back then.
-func TestRestore(t *testing.T) {
-	b, file := fixture(t)
-	ctx := t.Context()
-	db := open(t, file)
-	must(t, db.SetUser(ctx, "u", "old"))
-	stolen := []byte("stolen")
-	id, err := db.AddToken(ctx, "stolen", stolen, time.Hour)
-	must(t, err)
-	put(t, db, "good")
-	made, err := b.Create(ctx, db, Manual)
-	must(t, err)
-
-	last := put(t, db, "bad")
-	_, err = db.RevokeToken(ctx, id)
-	must(t, err)
-	must(t, db.SetUser(ctx, "u", "new"))
-	must(t, b.Stage(ctx, made.Name))
-	if read(t, db) != "bad" {
-		t.Fatal("staging changed the running database")
-	}
-	must(t, db.Close())
-	must(t, b.Apply(ctx))
-	must(t, b.Apply(ctx)) // nothing left to do
-
-	db = open(t, file)
-	defer db.Close()
-	if got := read(t, db); got != "good" {
-		t.Fatal(got)
-	}
-	if _, hash, _, _ := db.User(ctx); hash != "new" {
-		t.Fatal("old password is back")
-	}
-	if _, ok, _ := db.UseToken(ctx, stolen); ok {
-		t.Fatal("revoked token is back")
-	}
-	if rev := put(t, db, "later"); rev <= last {
-		t.Fatal("revision reused", rev, last)
-	}
-	all, err := b.List()
-	if err != nil || len(all) != 2 {
-		t.Fatal(all, err)
-	}
-	for _, x := range all {
-		if x.Kind != BeforeRestore {
-			continue
+// Parts that are not restored stay as they are.
+func TestParts(t *testing.T) {
+	a, dir := machine(t, 1)
+	fill(t, a)
+	full := save(t, a, dir, everything)
+	for _, x := range []struct {
+		parts     store.Parts
+		has, lost string // paths after restoring over a changed machine
+	}{
+		{store.Parts{Notes: true}, "/house/note.md /mine/b.png", "/mine/m.md /photos/a.png"},
+		{store.Parts{Files: true}, "/mine/m.md /photos/a.png", "/house/note.md /mine/b.png"},
+		{store.Parts{Vault: true}, "/mine/m.md /mine/b.png", "/house/note.md /photos/a.png"},
+	} {
+		// From a full backup, and from one that only has the part.
+		for _, file := range []string{full, save(t, a, dir, x.parts)} {
+			b, other := machine(t, 2)
+			_, err := b.Write(t.Context(), "/mine/m.md", "mine", 0, "t")
+			must(t, err)
+			_, err = b.PutFile(t.Context(), "/mine/b.png", strings.NewReader(photo+"b"), 0, "t")
+			must(t, err)
+			must(t, Restore(t.Context(), b, other, file, password, x.parts, "t"))
+			all := run(t, b, "find / -type f")
+			for _, path := range strings.Fields(x.has) {
+				if !strings.Contains(all, path+"\n") {
+					t.Fatal(x.parts, path, "missing in", all)
+				}
+			}
+			for _, path := range strings.Fields(x.lost) {
+				if strings.Contains(all, path+"\n") {
+					t.Fatal(x.parts, path, "still in", all)
+				}
+			}
+			if strings.Contains(run(t, b, "vault list"), "token") != x.parts.Vault {
+				t.Fatal("wrong vault", x.parts)
+			}
 		}
-		path, err := b.Path(x.Name)
-		must(t, err)
-		old := open(t, path)
-		defer old.Close()
-		if read(t, old) != "bad" {
-			t.Fatal("what was replaced is lost")
-		}
+	}
+	only := save(t, a, dir, store.Parts{Notes: true})
+	if err := Restore(t.Context(), a, dir, only, password, everything, "t"); err == nil {
+		t.Fatal("restored parts that are not there")
 	}
 }
 
-// A new machine takes the backup whole; a damaged database is kept aside and
-// everyone is signed out.
-func TestRestoreWithoutDatabase(t *testing.T) {
-	for _, damaged := range []bool{false, true} {
-		b, file := fixture(t)
-		ctx := t.Context()
-		db := open(t, file)
-		must(t, db.SetUser(ctx, "u", "hash"))
-		_, err := db.AddToken(ctx, "agent", []byte("x"), time.Hour)
-		must(t, err)
-		put(t, db, "good")
-		made, err := b.Create(ctx, db, Daily)
-		must(t, err)
-		must(t, db.Close())
-		if damaged {
-			must(t, os.WriteFile(file, []byte(strings.Repeat("garbage ", 2000)), 0o600))
-		} else {
-			must(t, os.Remove(file))
-		}
-		must(t, b.Stage(ctx, made.Name))
-		must(t, b.Apply(ctx))
-		db = open(t, file)
-		if read(t, db) != "good" {
-			t.Fatal("not restored")
-		}
-		if _, ok, _ := db.UseToken(ctx, []byte("x")); ok == damaged {
-			t.Fatal("damaged:", damaged, "token works:", ok)
-		}
-		must(t, db.Close())
-		if kept, _ := filepath.Glob(file + ".damaged-*"); (len(kept) > 0) != damaged {
-			t.Fatal(kept)
-		}
-	}
-}
-
-func TestStageRefuses(t *testing.T) {
-	b, file := fixture(t)
-	must(t, os.MkdirAll(b.dir, 0o700))
-	bad := "2026-01-01T00-00-00Z-manual.db"
-	must(t, os.WriteFile(filepath.Join(b.dir, bad), []byte("not a database"), 0o600))
-	for _, name := range []string{bad, "../p.db", "", "2026-01-02T00-00-00Z-manual.db"} {
-		if b.Stage(t.Context(), name) == nil {
-			t.Fatal("accepted", name)
-		}
-	}
-	if left, _ := filepath.Glob(file + "*"); len(left) != 0 {
-		t.Fatal(left)
-	}
-}
-
-func TestBeforeUpgrade(t *testing.T) {
-	b, file := fixture(t)
-	db := open(t, file)
-	put(t, db, "x")
-	must(t, db.Close())
-	called := false
-	db, err := store.OpenWith(file, func(*store.Store) error { called = true; return nil })
+// A broken backup changes nothing.
+func TestDamaged(t *testing.T) {
+	a, dir := machine(t, 1)
+	fill(t, a)
+	data, err := os.ReadFile(save(t, a, dir, everything))
 	must(t, err)
-	db.Close()
-	if called {
-		t.Fatal("backed up a current database")
-	}
-
-	legacy := file + ".old"
-	raw, err := sql.Open("sqlite", "file:"+legacy)
-	must(t, err)
-	_, err = raw.Exec(`CREATE TABLE nodes(path TEXT PRIMARY KEY)`)
-	must(t, err)
-	raw.Close()
-	if _, err := store.OpenWith(legacy, func(*store.Store) error { return context.Canceled }); err == nil {
-		t.Fatal("upgraded without its backup")
-	}
-	_ = b
-}
-
-func TestExpired(t *testing.T) {
-	var all []Backup
-	now := time.Date(2026, 12, 28, 3, 0, 0, 0, time.UTC)
-	for i := range 100 {
-		all = append(all, Backup{Kind: Daily, At: now.AddDate(0, 0, -i)})
-	}
-	for range 8 {
-		all = append(all, Backup{Kind: Manual, At: now})
-	}
-	drop := expired(all)
-	kept := len(all) - len(drop)
-	if kept != keepDays+keepWeeks+keepOthers {
-		t.Fatal(kept)
+	b, other := machine(t, 2)
+	before := run(t, b, "tree")
+	for _, bad := range [][]byte{nil, []byte("holiday photo, long enough"), data[:40], data[:len(data)/2], data[:len(data)-30],
+		append(bytes.Clone(data[:len(data)-60]), bytes.Repeat([]byte{7}, 60)...)} {
+		file := filepath.Join(t.TempDir(), "b")
+		must(t, os.WriteFile(file, bad, 0o600))
+		if err := Restore(t.Context(), b, other, file, password, everything, "t"); err != errDamaged && err != errNotBackup {
+			t.Fatal(len(bad), "of", len(data), "gave", err)
+		}
+		if run(t, b, "tree") != before {
+			t.Fatal("changed by a broken backup")
+		}
 	}
 }

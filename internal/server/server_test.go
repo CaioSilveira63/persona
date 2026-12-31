@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
+	"github.com/CaioSilveira63/persona/internal/bucket"
 	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vault"
@@ -41,10 +43,16 @@ func start(t *testing.T) (*Server, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetUser(t.Context(), "alice", hash); err != nil {
+	key, err := backup.NewKey(password)
+	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(&commands.App{Store: db, Vault: v}, Config{})
+	if err := db.SetUser(t.Context(), "alice", hash, key); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	s := New(&commands.App{Store: db, Vault: v, Bucket: bucket.NewFolder(filepath.Join(dir, "files"))},
+		Config{WorkDir: filepath.Join(dir, "work")})
 	h := httptest.NewServer(s)
 	t.Cleanup(h.Close)
 	s.cfg.BaseURL, s.app.BaseURL = h.URL, h.URL

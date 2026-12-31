@@ -34,4 +34,5 @@ export const icons = {
   text: 'M5 8V5h14v3M12 5v14M9 19h6',
   todo: 'M4 4h16v16H4zM8 12l3 3 5-6',
   trash: 'M4 7h16M9 7V4h6v3M6 7v13h12V7',
+  upload: 'M12 15V4M7 8l5-5 5 5M4 20h16',
 };

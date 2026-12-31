@@ -6,10 +6,10 @@ Svelte 5 with its own styles (`web/src/app.css` holds the colors and shared clas
 - Sidebar: Projects, Vault, name filter, the file tree, Settings. On a phone it is the home view and each screen has a Back button.
 - Projects (`/projects`, where `/` leads except on a phone): a cover for each active project, last changed first. Each ring is an open task, a thick one is high priority.
 - Project (`/p/<folder>`): description, status, now, open tasks, decisions, repos and dev locations. Empty sections are left out, as in `project show`. Read only: agents change projects through the commands.
+- Stored file: the image, or its size and date; open (PDF), download, replace. Files are added from the sidebar, a folder's menu, by dropping them on the tree or a note, by pasting, or with `/` in a note, and go beside that note.
 - File: the rich editor. Saves by itself; a change made elsewhere stops the save and asks to reload.
 - Vault: one list with descriptions; show, copy, add, replace, delete. `/reveal/<name>` highlights one entry.
-- Settings: the MCP link with a copy button and steps for Claude, ChatGPT, Claude Code and Codex (access key for apps without sign-in); agents and CLIs, and signed-in devices (last use, disconnect); backup (download the file, restore from it); change password, export, sign out.
-- Setup (`/setup`): the first visit, opened by the setup link; asks the username and password to create.
+- Settings: the MCP link with a copy button and steps for Claude, ChatGPT, Claude Code and Codex (access key for apps without sign-in); agents and CLIs, and signed-in devices (last use, disconnect); files (space used, limits); backup (full or by parts, restore); change password, export, sign out.
 - Sign-in for apps (`/oauth/authorize`): opened by an app adding the link; asks the connection name, username and password.
 
 ## Tabs and panes
@@ -21,8 +21,9 @@ Svelte 5 with its own styles (`web/src/app.css` holds the colors and shared clas
 - A phone has no tabs or panes.
 
 ## Choices
+- A photo over 2 MB is made smaller before it is sent (2560 pixels at most), which drops its location. HEIC becomes JPEG where the browser can read it.
 - Names are shown as they are, `.md` included.
-- Folder menu: new note, folder, rename, move, copy link and path, history (deleted files included), delete. File menu: open, rename, move, duplicate, copy link and path, download, history, delete.
+- Folder menu: new note, folder, add files, rename, move, copy link and path, history (deleted files included), delete. File menu: open, rename, move, duplicate, copy link and path, download, history, delete.
 - Links are `[title](/path.md)`; type `@` to insert one. `mv`, from any client, rewrites them.
 - Notes, Vault and Settings share one centered column (`--column`); a project is wider, and the covers stop at 100rem. Every page starts with the same air above it (`--top`).
 - With a mouse, each block of a note (list items too) shows + and a grip in the margin: + adds a line below with the menu open, the grip drags the block. Without a mouse, an Add block button does the first.

@@ -16,7 +16,7 @@ const MaxFile = 256 << 10
 // maxNodes bounds the tree, so a runaway agent cannot fill the disk.
 const maxNodes = 20000
 
-// maxTree bounds all file content together, and so the export.
+// maxTree bounds the text of all notes together.
 const maxTree = 64 << 20
 
 func (s *Store) nextRev(ctx context.Context, tx Querier) (int64, error) {
@@ -53,11 +53,11 @@ func (s *Store) Mkdir(ctx context.Context, tx Querier, path string, parents bool
 			return fmt.Errorf("%s is a file", vpath.Show(parent))
 		}
 	}
-	_, err = s.insert(ctx, tx, path, true, "")
+	_, err = s.insert(ctx, tx, path, true, "", nil)
 	return err
 }
 
-func (s *Store) insert(ctx context.Context, tx Querier, path string, dir bool, content string) (int64, error) {
+func (s *Store) insert(ctx context.Context, tx Querier, path string, dir bool, content string, blob *Blob) (int64, error) {
 	var count int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM nodes`).Scan(&count); err != nil {
 		return 0, err
@@ -69,9 +69,13 @@ func (s *Store) insert(ctx context.Context, tx Querier, path string, dir bool, c
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO nodes(path,dir,size,rev,updated_at) VALUES(?,?,?,?,?)`,
-		path, dir, len(content), rev, s.Now().Unix())
-	if err != nil || dir {
+	size, hash := int64(len(content)), ""
+	if blob != nil {
+		size, hash = blob.Size, blob.Hash
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO nodes(path,dir,size,rev,updated_at,hash) VALUES(?,?,?,?,?,?)`,
+		path, dir, size, rev, s.Now().Unix(), hash)
+	if err != nil || dir || blob != nil {
 		return rev, err
 	}
 	id, err := res.LastInsertId()
@@ -85,7 +89,7 @@ func (s *Store) insert(ctx context.Context, tx Querier, path string, dir bool, c
 // new revision. Callers check revisions inside the same transaction.
 func (s *Store) Put(ctx context.Context, tx Querier, path, content, conn, op string) (int64, error) {
 	if !vpath.IsFileName(path) {
-		return 0, fmt.Errorf("%s: files must be named *.md", vpath.Show(path))
+		return 0, fmt.Errorf("%s: notes must be named *.md", vpath.Show(path))
 	}
 	if len(content) > MaxFile {
 		return 0, fmt.Errorf("file too large (max %d KB); split it", MaxFile>>10)
@@ -109,14 +113,14 @@ func (s *Store) Put(ctx context.Context, tx Querier, path, content, conn, op str
 		return old.Rev, nil
 	}
 	var total int
-	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(size),0) FROM nodes`).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(size),0) FROM nodes WHERE hash=''`).Scan(&total); err != nil {
 		return 0, err
 	}
 	if total-old.Size+len(content) > maxTree {
 		return 0, fmt.Errorf("the tree is full (max %d MB)", maxTree>>20)
 	}
 	if missing {
-		return s.create(ctx, tx, path, content, conn)
+		return s.create(ctx, tx, path, content, nil, conn)
 	}
 	if err := s.keep(ctx, tx, path, old.Content, conn, op); err != nil {
 		return 0, err
@@ -133,13 +137,13 @@ func (s *Store) Put(ctx context.Context, tx Querier, path, content, conn, op str
 	return rev, err
 }
 
-func (s *Store) create(ctx context.Context, tx Querier, path, content, conn string) (int64, error) {
+func (s *Store) create(ctx context.Context, tx Querier, path, content string, blob *Blob, conn string) (int64, error) {
 	if parent := vpath.Parent(path); parent != "" {
 		if err := s.Mkdir(ctx, tx, parent, true); err != nil {
 			return 0, err
 		}
 	}
-	rev, err := s.insert(ctx, tx, path, false, content)
+	rev, err := s.insert(ctx, tx, path, false, content, blob)
 	if err != nil {
 		return 0, err
 	}

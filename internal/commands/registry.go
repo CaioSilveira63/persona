@@ -61,6 +61,7 @@ var order = strings.Fields("ls tree cat grep find head tail history project vaul
 type Result struct {
 	Output string
 	Notes  string
+	Image  *Image // shown to an agent beside the output
 }
 
 // Exec runs a command line. Without write access, anything that changes data is refused.
@@ -133,7 +134,7 @@ func (a *App) run(ctx context.Context, pipelines []shell.Pipeline, conn string, 
 			out.WriteString(strings.TrimSuffix(*input, "\n") + "\n")
 		}
 	}
-	return Result{Output: Truncate(out.String()), Notes: Truncate(strings.Join(s.notes, "\n"))}, failure
+	return Result{Output: Truncate(out.String()), Notes: Truncate(strings.Join(s.notes, "\n")), Image: s.image}, failure
 }
 
 func lookup(args []string, write bool) (command, error) {

@@ -1,5 +1,6 @@
 <script>
-  import { newFolder, newNote } from '../lib/actions.js';
+  import { addFiles, chooseFiles, newFolder, newNote } from '../lib/actions.js';
+  import { hasFiles } from '../lib/files.js';
   import { buildTree, filterTree } from '../lib/paths.js';
   import { go, toSide } from '../lib/router.svelte.js';
   import { tree } from '../lib/tree.svelte.js';
@@ -17,6 +18,13 @@
   function rootMenu(event) {
     event.preventDefault();
     openMenu({ path: '', dir: true }, event.clientX, event.clientY);
+  }
+  const drag = (event) => hasFiles(event) && event.preventDefault();
+
+  function drop(event) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    addFiles('', [...event.dataTransfer.files]);
   }
 </script>
 
@@ -40,11 +48,12 @@
     <input type="search" aria-label="Find by name" placeholder="Find by name" autocomplete="off" bind:value={search} />
   </label>
 
-  <div class="files" oncontextmenu={rootMenu} role="tree" tabindex="-1" aria-label="Files">
+  <div class="files" oncontextmenu={rootMenu} ondragover={drag} ondrop={drop} role="tree" tabindex="-1" aria-label="Files">
     <div class="heading muted small">
       <span>Files</span>
       <button class="icon-btn" aria-label="New note" title="New note" onclick={() => newNote('')}><Icon name="file" /></button>
       <button class="icon-btn" aria-label="New folder" title="New folder" onclick={() => newFolder('')}><Icon name="folder" /></button>
+      <button class="icon-btn" aria-label="Add files" title="Add files" onclick={() => chooseFiles('')}><Icon name="upload" /></button>
     </div>
     {#each entries as node (node.path)}
       <TreeNode {node} depth={0} selected={current.path} forceOpen={!!text} />

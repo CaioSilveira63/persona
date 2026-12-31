@@ -11,11 +11,11 @@ let onSignedOut = () => {};
 export const whenSignedOut = (fn) => (onSignedOut = fn);
 
 /** Any call to the server; request adds the address of the web API. */
-export async function call(method, url, body, { keepalive = false } = {}) {
+export async function call(method, url, body, { keepalive = false, headers } = {}) {
   const res = await fetch(url, {
     method,
     keepalive,
-    headers: { 'X-Persona-Web': '1', 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json' },
+    headers: { 'X-Persona-Web': '1', 'Content-Type': body instanceof Blob ? 'application/octet-stream' : 'application/json', ...headers },
     body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   });
   if (res.status === 204) return null;

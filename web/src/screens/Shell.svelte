@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import Dialog from '../dialogs/Dialog.svelte';
   import HistoryModal from '../dialogs/HistoryModal.svelte';
+  import { hasFiles } from '../lib/files.js';
   import { base } from '../lib/paths.js';
   import { follow, go, route, screen, start } from '../lib/router.svelte.js';
   import { exists, loadTree, reveal, tree } from '../lib/tree.svelte.js';
@@ -25,6 +26,14 @@
     if (!work.phone && route.pathname === '/') follow();
   });
 
+  // A file dropped where nothing takes it would replace the app.
+  const keepOut = (event) => {
+    if (hasFiles(event) && !event.defaultPrevented) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
+    }
+  };
+
   onMount(() => {
     start();
     const asked = current.path;
@@ -39,6 +48,8 @@
     return () => window.removeEventListener('focus', loadTree);
   });
 </script>
+
+<svelte:window ondragover={keepOut} ondrop={keepOut} />
 
 <div class={['shell', { home: current.name === 'home' }]}>
   <aside><Sidebar {current} /></aside>

@@ -39,8 +39,11 @@ func (s *Store) Move(ctx context.Context, tx Querier, src, dst, conn string) (st
 	if !n.Dir && vpath.IsProject(src) != vpath.IsProject(dst) {
 		return "", errors.New("project.json keeps its name, and no other file can take it")
 	}
-	if !n.Dir && !vpath.IsFileName(dst) {
-		return "", errors.New("files must be named *.md")
+	if !n.Dir && n.Hash == "" && !vpath.IsFileName(dst) {
+		return "", errors.New("notes must be named *.md")
+	}
+	if n.Hash != "" && !vpath.IsStored(dst) {
+		return "", errors.New("only notes can be named *.md")
 	}
 	if parent := vpath.Parent(dst); parent != "" {
 		if p, err := s.Stat(ctx, tx, parent); err != nil {

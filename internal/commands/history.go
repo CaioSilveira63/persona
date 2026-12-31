@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vpath"
 )
 
@@ -44,6 +45,13 @@ func history(s *session, args []string, _ *string) (out string, err error) {
 		err = s.tx(func(tx *sql.Tx) error {
 			v, err := s.Store.Version(s.ctx, tx, id)
 			out = v.Content
+			if err == nil && v.Hash != "" {
+				b, err := s.Store.Blob(s.ctx, tx, v.Hash)
+				out = fmt.Sprintf("[%s, %d bytes; not text. restore %d brings it back]", b.Type, b.Size, v.ID)
+				if err != nil {
+					return err
+				}
+			}
 			s.note("h", fmt.Sprintf("[#%d %s before %s]", v.ID, vpath.Show(v.Path), v.Op))
 			return err
 		})
@@ -89,7 +97,7 @@ func restore(s *session, args []string, _ *string) (out string, err error) {
 		if err != nil {
 			return err
 		}
-		rev, err := s.Store.Put(s.ctx, tx, v.Path, v.Content, s.conn, "restore")
+		rev, err := s.bringBack(tx, v)
 		out = fmt.Sprintf("restored %s from #%d (v%d)", vpath.Show(v.Path), id, rev)
 		return err
 	})
@@ -97,4 +105,15 @@ func restore(s *session, args []string, _ *string) (out string, err error) {
 		return "", err
 	}
 	return out, nil
+}
+
+func (s *session) bringBack(tx *sql.Tx, v store.Version) (int64, error) {
+	if v.Hash == "" {
+		return s.Store.Put(s.ctx, tx, v.Path, v.Content, s.conn, "restore")
+	}
+	b, err := s.Store.Blob(s.ctx, tx, v.Hash)
+	if err != nil {
+		return 0, err
+	}
+	return s.Store.PutBlob(s.ctx, tx, v.Path, b, s.conn, "restore")
 }

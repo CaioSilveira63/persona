@@ -35,7 +35,7 @@ var (
 	errNoNew     = errors.New("bad arguments: new is required (empty text deletes)")
 )
 
-const instructions = "Persona holds the user's context, shared by all their agents, as a tree of markdown files. Start with read `ls /`, which lists the root and returns its guide. Search before writing; update instead of duplicating."
+const instructions = "Persona holds the user's context, shared by all their agents, as a tree of markdown files, with images and other files beside them. Start with read `ls /`, which lists the root and returns its guide. Search before writing; update instead of duplicating."
 
 func object(required []string, props map[string]any) map[string]any {
 	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
@@ -49,7 +49,7 @@ var toolList = []map[string]any{
 	{
 		"name": "read",
 		"description": "Read the user's context (their memory across AI providers) with shell-like commands; never changes anything. " +
-			"ls, tree, cat, grep, find, head, tail, pipes; history [path|show <id>]; project (what is under way: list, show); " +
+			"ls, tree, cat (shows images too), grep, find, head, tail, pipes; history [path|show <id>]; project (what is under way: list, show); " +
 			"vault list; vault link <name> (URL where the user sees the value); " +
 			"vault get <name> (puts the secret in the chat: only to use it); help [command]. " +
 			"Paths start at /; no cd, globs or variables. " +
@@ -67,7 +67,7 @@ var toolList = []map[string]any{
 	{
 		"name": "write",
 		"description": "Create or overwrite a markdown file; parent folders are created. " +
-			"Link files as [title](/folder/note.md) and secrets as vault:<name>. " +
+			"Link files as [title](/folder/note.md), images as ![what it shows](/folder/photo.png) and secrets as vault:<name>. " +
 			"To overwrite, pass the version shown when you read it ([/path vN]).",
 		"inputSchema": object([]string{"path", "content"}, map[string]any{
 			"path": prop("string", "e.g. /personal/wines.md"), "content": prop("string", "Full file content"),
@@ -107,38 +107,39 @@ func decodeArgs(raw json.RawMessage, v any) error {
 	return nil
 }
 
-// callTool runs one of the four tools and renders its text.
-func (s *Server) callTool(ctx context.Context, name string, raw json.RawMessage, conn string) (string, error) {
+// callTool runs one of the four tools and renders its text. Reading an image also
+// returns it.
+func (s *Server) callTool(ctx context.Context, name string, raw json.RawMessage, conn string) (string, *commands.Image, error) {
 	switch name {
 	case "read", "run":
 		var a commandArgs
 		if err := decodeArgs(raw, &a); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		res, err := s.app.Exec(ctx, a.Command, conn, name == "run")
-		return render(res, err), err
+		return render(res, err), res.Image, err
 	case "write":
 		var a writeArgs
 		if err := decodeArgs(raw, &a); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if a.Content == nil {
-			return "", errNoContent
+			return "", nil, errNoContent
 		}
 		out, err := s.app.Write(ctx, a.Path, *a.Content, a.Version, conn)
-		return render(commands.Result{Output: out}, err), err
+		return render(commands.Result{Output: out}, err), nil, err
 	case "edit":
 		var a editArgs
 		if err := decodeArgs(raw, &a); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if a.New == nil {
-			return "", errNoNew
+			return "", nil, errNoNew
 		}
 		out, err := s.app.Edit(ctx, a.Path, a.Old, *a.New, a.All, a.Version, conn)
-		return render(commands.Result{Output: out}, err), err
+		return render(commands.Result{Output: out}, err), nil, err
 	}
-	return "", errUnknownTool
+	return "", nil, errUnknownTool
 }
 
 // render joins output, notes and the error of a partly successful line.

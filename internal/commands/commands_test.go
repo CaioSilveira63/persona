@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CaioSilveira63/persona/internal/bucket"
 	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vault"
 )
@@ -30,7 +31,7 @@ func newApp(t *testing.T) (*App, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &App{Store: db, Vault: v, BaseURL: "https://p.example"}, file
+	return &App{Store: db, Vault: v, Bucket: bucket.NewFolder(filepath.Join(filepath.Dir(file), "files")), BaseURL: "https://p.example"}, file
 }
 
 // put writes a markdown file as the agents do, bypassing the terminal.
@@ -234,11 +235,15 @@ func TestVault(t *testing.T) {
 	fail(t, a, "vault get token", "not found")
 	fail(t, a, "vault set a/b y", "no slashes")
 
-	zipped, err := a.Export(ctx, "t")
+	export, err := a.Export(ctx, "t")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
+	var zipped bytes.Buffer
+	if err := export(&zipped); err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.NewReader(bytes.NewReader(zipped.Bytes()), int64(zipped.Len()))
 	if err != nil {
 		t.Fatal(err)
 	}

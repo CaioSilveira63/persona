@@ -66,13 +66,17 @@ func Join(dir, name string) string {
 // Show renders p as the user sees it.
 func Show(p string) string { return "/" + p }
 
-// ProjectFile is the only file that is not markdown. Its folder is a project.
+// ProjectFile makes its folder a project.
 const ProjectFile = "project.json"
 
 // IsProject reports whether p is the path of a project file.
 func IsProject(p string) bool { return Base(p) == ProjectFile }
 
-// IsFileName reports whether p is a valid file path: markdown or a project file.
+// IsStored reports whether p may name a file that is neither a note nor a
+// project file: any name but theirs.
+func IsStored(p string) bool { return !strings.HasSuffix(p, ".md") && !IsProject(p) }
+
+// IsFileName reports whether p can hold text: markdown or a project file.
 func IsFileName(p string) bool {
 	return IsProject(p) || strings.HasSuffix(p, ".md") && len(Base(p)) > 3
 }

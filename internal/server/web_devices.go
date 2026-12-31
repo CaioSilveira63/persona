@@ -110,5 +110,5 @@ func (s *Server) webAgentCreate(w http.ResponseWriter, r *http.Request, _ int64)
 }
 
 func (s *Server) webExport(w http.ResponseWriter, r *http.Request, _ int64) {
-	s.apiExport(w, r, webConn)
+	s.export(w, r, webConn)
 }

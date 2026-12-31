@@ -5,36 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
-
-// Snapshot writes a consistent copy of the live database to file, which must be
-// empty or not exist.
-func (s *Store) Snapshot(ctx context.Context, file string) error {
-	return snapshot(ctx, s.db, file)
-}
-
-func snapshot(ctx context.Context, db *sql.DB, file string) error {
-	_, err := db.ExecContext(ctx, `VACUUM INTO ?`, file)
-	return err
-}
 
 // raw opens a database as it is, whatever its schema.
 func raw(file string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+file+"?mode=rw&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", "file:"+file+"?mode=rw&_pragma=busy_timeout(5000)&_txlock=immediate")
 	if err == nil {
 		db.SetMaxOpenConns(1)
 	}
 	return db, err
-}
-
-// SnapshotFile is Snapshot for a database that is not open, of any schema. It
-// also leaves everything in the main file, with no log beside it.
-func SnapshotFile(ctx context.Context, from, to string) error {
-	db, err := raw(from)
-	if err != nil {
-		return err
-	}
-	return errors.Join(snapshot(ctx, db, to), db.Close())
 }
 
 // Check reports whether file is an intact Persona database this program can use.
@@ -66,47 +46,94 @@ func Check(ctx context.Context, file string) error {
 	return nil
 }
 
-// access is who can get in and what they did: it is about now, not about the
-// moment a backup was made.
-var access = []struct{ table, columns string }{
-	{"user", "id,name,hash"},
-	{"tokens", "id,name,hash,created_at,expires_at,last_used"},
-	{"grants", "token_id,client,refresh,access_until"},
-	{"devices", "id,label,hash,created_at,last_used"},
-	{"audit", "id,at,conn,action,target"},
+// Parts are what a backup may hold.
+type Parts struct {
+	Notes bool `json:"notes"` // notes, projects and their history
+	Files bool `json:"files"` // stored files and their history
+	Vault bool `json:"vault"`
 }
 
-// KeepAccess takes the account, connections, devices and audit log from the
-// database in file, so that restoring an old copy neither revives a revoked
-// connection nor brings back an old password. A database without an account has
-// nothing to keep. Revisions continue after both, as they must never repeat.
-func (s *Store) KeepAccess(ctx context.Context, file string) error {
-	if _, err := s.db.ExecContext(ctx, `ATTACH ? AS now`, file); err != nil {
-		return err
+// ParseParts reads "notes,files,vault"; nothing means everything.
+func ParseParts(text string) (p Parts, err error) {
+	if text == "" {
+		return Parts{true, true, true}, nil
 	}
-	err := s.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value=1+max(value,
-			coalesce((SELECT value FROM now.meta WHERE key='rev'),0)) WHERE key='rev'`); err != nil {
-			return err
+	for _, name := range strings.Split(text, ",") {
+		switch name {
+		case "notes":
+			p.Notes = true
+		case "files":
+			p.Files = true
+		case "vault":
+			p.Vault = true
+		default:
+			return p, errors.New("the parts of a backup are notes, files and vault")
 		}
-		var account bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM now.user)`).Scan(&account); err != nil || !account {
-			return err
-		}
-		for _, t := range access {
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM main.%[1]s;
-				INSERT INTO main.%[1]s(%[2]s) SELECT %[2]s FROM now.%[1]s`, t.table, t.columns)); err != nil {
+	}
+	return p, nil
+}
+
+// Snapshot is a copy of some parts at one moment.
+type Snapshot struct {
+	Secrets []Secret // as stored; they are not in the copy
+	Blobs   []Blob   // their bytes are not in the copy either
+	Notes   int
+	Files   int
+}
+
+const (
+	dropNotes = `DELETE FROM files;
+		DELETE FROM nodes WHERE NOT dir AND hash='';
+		DELETE FROM versions WHERE id NOT IN (SELECT version FROM version_files);`
+	dropFiles = `DELETE FROM nodes WHERE hash<>'';
+		DELETE FROM versions WHERE id IN (SELECT version FROM version_files);
+		DELETE FROM version_files;`
+	// Who can get in is about now, not about the moment of a backup.
+	dropRest = `DELETE FROM user; DELETE FROM tokens; DELETE FROM grants; DELETE FROM devices; DELETE FROM audit;
+		DELETE FROM backup_key; DELETE FROM vault; DELETE FROM meta WHERE key<>'rev';`
+	dropEmptyFolders = `DELETE FROM nodes WHERE dir AND NOT EXISTS(
+		SELECT 1 FROM nodes c WHERE NOT c.dir AND c.path>nodes.path||'/' AND c.path<nodes.path||'0');`
+)
+
+// Snapshot copies the chosen parts of the live database to file, which must be
+// empty or not exist.
+func (s *Store) Snapshot(ctx context.Context, file string, parts Parts) (out Snapshot, err error) {
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, file); err != nil {
+		return out, err
+	}
+	db, err := raw(file)
+	if err != nil {
+		return out, err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	copied := &Store{db: db, Now: s.Now}
+	err = copied.Tx(ctx, func(tx *sql.Tx) error {
+		if parts.Vault {
+			if out.Secrets, err = copied.Secrets(ctx, tx); err != nil {
 				return err
 			}
 		}
-		return nil
+		drop := dropRest
+		if !parts.Notes {
+			drop += dropNotes
+		}
+		if !parts.Files {
+			drop += dropFiles + `DELETE FROM blobs;`
+		}
+		if !parts.Notes {
+			drop += dropEmptyFolders
+		}
+		if _, err := tx.ExecContext(ctx, drop); err != nil {
+			return err
+		}
+		if out.Blobs, err = copied.Blobs(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE hash=''),count(*) FILTER (WHERE hash<>'')
+			FROM nodes WHERE NOT dir`).Scan(&out.Notes, &out.Files)
 	})
-	_, detached := s.db.ExecContext(ctx, `DETACH now`)
-	return errors.Join(err, detached)
-}
-
-// DropConnections signs out every device and disconnects every agent.
-func (s *Store) DropConnections(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM grants; DELETE FROM tokens; DELETE FROM devices`)
-	return err
+	if err == nil {
+		_, err = db.ExecContext(ctx, `VACUUM`) // what was dropped leaves the file
+	}
+	return out, err
 }

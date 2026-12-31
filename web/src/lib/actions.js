@@ -1,6 +1,7 @@
 // Every operation of the context menu on a folder or file.
 import { closeUnder, renamed } from '../panes/work.svelte.js';
 import { post, put, query } from './api.js';
+import * as files from './files.js';
 import { base, href, join, parent, withExtension } from './paths.js';
 import { follow as followTab, openFile } from './router.svelte.js';
 import { flushAll } from './saver.js';
@@ -51,6 +52,35 @@ export async function newFolder(dir) {
   });
 }
 
+/** Stores files a person chose or dropped in a folder. Returns their paths. */
+export async function addFiles(dir, list) {
+  const added = [];
+  if (!list.length) return added;
+  toast(list.length > 1 ? `Adding ${list.length} files` : `Adding ${list[0].name}`);
+  try {
+    for (const file of list) added.push(await files.store(file, dir, (path) => exists(path) || added.includes(path)));
+  } catch (error) {
+    failed(error);
+  }
+  await loadTree();
+  if (dir) setExpanded(dir, true);
+  return added;
+}
+
+export async function chooseFiles(dir) {
+  const added = await addFiles(dir, await files.choose({ multiple: true }));
+  if (added.length === 1) openFile(added[0]);
+}
+
+export async function replaceFile(path, rev) {
+  const [file] = await files.choose();
+  if (!file) return;
+  await run(async () => {
+    await files.replace(path, file, rev);
+    toast('Replaced');
+  });
+}
+
 /** Follows open tabs and folders when they, or a folder above them, moved. */
 function follow(from, to) {
   renamed(from, to);
@@ -77,7 +107,7 @@ export async function rename(node) {
   });
   if (!values) return;
   const name = cleanName(values.name);
-  await move(node.path, join(parent(node.path), node.dir ? name : withExtension(name)));
+  await move(node.path, join(parent(node.path), node.dir || !files.isNote(node.path) ? name : withExtension(name)));
 }
 
 export async function moveTo(node) {
@@ -109,6 +139,7 @@ export async function duplicate(node) {
 }
 
 export async function download(node) {
+  if (!files.isNote(node.path)) return files.download(files.source(node.path, { download: 1 }), base(node.path));
   await run(async () => {
     const file = await query('file', { path: node.path });
     saveBlob(new Blob([file.content], { type: 'text/markdown' }), base(node.path));
@@ -123,7 +154,8 @@ export function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export const copyLink = (node) => copy(`[${base(node.path).replace(/\.md$/, '')}](${href(node.path)})`, 'Link copied');
+export const copyLink = (node) =>
+  copy(`${files.isImage(node.path) ? '!' : ''}[${node.dir ? base(node.path) : files.nameOf(node.path)}](${href(node.path)})`, 'Link copied');
 export const copyPath = (node) => copy('/' + node.path, 'Path copied');
 
 export async function remove(node) {

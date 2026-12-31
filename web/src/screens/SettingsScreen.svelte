@@ -4,9 +4,9 @@
   import { ago, dateTime } from '../lib/time.js';
   import { failed } from '../lib/toast.svelte.js';
   import { ask } from '../lib/ui.svelte.js';
+  import Storage from '../settings/Storage.svelte';
   import Integrate from '../settings/Integrate.svelte';
   import { changePassword, connectAgent, exportFiles, signOut } from '../settings/actions.js';
-  import { downloadBackup, restoreBackup } from '../settings/backup.js';
   import Icon from '../ui/Icon.svelte';
 
   let { user } = $props();
@@ -87,14 +87,7 @@
     </section>
   </div>
 
-  <section>
-    <h2>Backup</h2>
-    <p class="muted">One file with your notes, projects, history and vault. Keep it private: only the vault in it is encrypted.</p>
-    <div class="account">
-      <button class="btn" onclick={downloadBackup}><Icon name="download" size={16} />Download backup</button>
-      <button class="btn" onclick={restoreBackup}><Icon name="file" size={16} />Restore from a file</button>
-    </div>
-  </section>
+  <Storage />
 
   <section>
     <h2>Account</h2>
