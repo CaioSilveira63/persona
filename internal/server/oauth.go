@@ -1,6 +1,9 @@
 package server
 
-import "net/http"
+import (
+	"log"
+	"net/http"
+)
 
 // Persona is its own OAuth authorization server, which is how chat apps add a
 // remote MCP server: they register, send the user to a screen where the single
@@ -44,5 +47,7 @@ func (s *Server) oauthRoute(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func oauthError(w http.ResponseWriter, code, description string) {
+	// Logs the code only, never the client text, like every other log line.
+	log.Printf("oauth error %s", code)
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code, "error_description": description})
 }
