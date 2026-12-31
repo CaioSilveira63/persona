@@ -271,6 +271,7 @@ func (s *Server) withSmallBody(w http.ResponseWriter, r *http.Request, slots cha
 	control.SetReadDeadline(time.Now().Add(loginRead)) // unsupported only in tests
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSmallBody))
 	if err != nil {
+		log.Printf("small body rejected on %s: %v", route(r.URL.Path), err)
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}

@@ -4,8 +4,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -17,7 +19,7 @@ import (
 const (
 	clientPrefix = "p1."
 	maxClientID  = 2048
-	maxRedirects = 5
+	maxRedirects = 20
 )
 
 type oauthClient struct {
@@ -82,15 +84,20 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "invalid_client_metadata", "expected JSON")
 		return
 	}
-	if len(req.Redirects) == 0 || len(req.Redirects) > maxRedirects {
-		oauthError(w, "invalid_redirect_uri", "give 1 to 5 redirect URIs")
+	// Some apps send one list for all their environments. The ones not allowed are
+	// left out, and the answer lists what was registered (RFC 7591, 3.2.1).
+	asked := len(req.Redirects)
+	req.Redirects = slices.DeleteFunc(req.Redirects, func(u string) bool { return !validRedirect(u) })
+	if kept := len(req.Redirects); kept != asked || kept == 0 || kept > maxRedirects {
+		log.Printf("oauth register: %d redirect URIs, %d allowed", asked, kept)
+	}
+	if len(req.Redirects) == 0 {
+		oauthError(w, "invalid_redirect_uri", "give a redirect URI that uses https, or http on localhost")
 		return
 	}
-	for _, u := range req.Redirects {
-		if !validRedirect(u) {
-			oauthError(w, "invalid_redirect_uri", "redirect URIs must use https, or http on localhost")
-			return
-		}
+	if len(req.Redirects) > maxRedirects {
+		oauthError(w, "invalid_redirect_uri", "too many redirect URIs")
+		return
 	}
 	if name := []rune(req.Name); len(name) > 80 {
 		req.Name = string(name[:80])
