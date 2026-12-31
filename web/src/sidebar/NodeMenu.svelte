@@ -1,5 +1,6 @@
 <script>
   import * as actions from '../lib/actions.js';
+  import { isNote } from '../lib/files.js';
   import { openFile } from '../lib/router.svelte.js';
   import { work } from '../panes/work.svelte.js';
   import { openHistory, ui } from '../lib/ui.svelte.js';
@@ -15,6 +16,7 @@
     const create = [
       ['New note', () => actions.newNote(target.path)],
       ['New folder', () => actions.newFolder(target.path)],
+      ['Add files…', () => actions.chooseFiles(target.path)],
     ];
     const open = [['Open', () => openFile(target.path)]];
     if (!work.phone) open.push(['Open to the side', () => openFile(target.path, { side: true })]);
@@ -24,7 +26,7 @@
       ['Rename', () => actions.rename(target)],
       ['Move to…', () => actions.moveTo(target)],
     ];
-    if (!target.dir) change.push(['Duplicate', () => actions.duplicate(target)]);
+    if (isNote(target.path)) change.push(['Duplicate', () => actions.duplicate(target)]);
     const share = [
       ['Copy link', () => actions.copyLink(target)],
       ['Copy path', () => actions.copyPath(target)],

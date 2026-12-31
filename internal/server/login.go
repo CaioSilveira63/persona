@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
 )
 
 var (
@@ -35,5 +36,21 @@ func (s *Server) checkLogin(ctx context.Context, ip, username, password string) 
 		return "", errCredentials
 	}
 	s.limiter.Success(ip)
+	if err := s.ensureBackupKey(ctx, hash, password); err != nil {
+		return "", err
+	}
 	return hash, nil
+}
+
+// ensureBackupKey gives a key to an account from before backups had one: only a
+// sign-in has the password it takes.
+func (s *Server) ensureBackupKey(ctx context.Context, hash, password string) error {
+	if _, ok, err := s.store.BackupKey(ctx); err != nil || ok {
+		return err
+	}
+	key, err := backup.NewKey(password)
+	if err != nil {
+		return err
+	}
+	return s.store.AddBackupKey(ctx, hash, key)
 }

@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"sync"
 
+	"github.com/CaioSilveira63/persona/internal/bucket"
 	"github.com/CaioSilveira63/persona/internal/store"
 	"github.com/CaioSilveira63/persona/internal/vault"
 	"github.com/CaioSilveira63/persona/internal/vpath"
@@ -16,7 +18,9 @@ import (
 type App struct {
 	Store   *store.Store
 	Vault   *vault.Vault
+	Bucket  bucket.Bucket
 	BaseURL string
+	bytes   sync.RWMutex // held to read or add stored bytes, taken whole to clean them up
 }
 
 // session is the state of one call.
@@ -26,6 +30,7 @@ type session struct {
 	conn  string
 	notes []string
 	noted map[string]bool
+	image *Image
 }
 
 func (s *session) tx(fn func(*sql.Tx) error) error { return s.Store.Tx(s.ctx, fn) }

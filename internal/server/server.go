@@ -3,6 +3,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log"
 	"net"
@@ -10,10 +11,10 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
-	"github.com/CaioSilveira63/persona/internal/backup"
 	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/store"
 )
@@ -35,9 +36,11 @@ type Config struct {
 	RequireProxy bool
 	// SetupCode lets its holder create the user, while there is none.
 	SetupCode string
-	Backups   *backup.Backups
-	// Restart starts the server over, which finishes a restore.
-	Restart func()
+	// WorkDir holds uploads and backups while they are being made. It is emptied
+	// at the start.
+	WorkDir string
+	// Context ends what outlasts a request, such as a restore.
+	Context context.Context
 }
 
 // Server handles every request.
@@ -50,6 +53,10 @@ type Server struct {
 	logins  chan struct{} // password checks
 	oauth   chan struct{} // anonymous OAuth requests
 	codes   *authCodes
+	uploads *uploads
+	making  sync.Mutex // one backup at a time
+	ready   prepared
+	restore restoring
 }
 
 // normalURL writes the public URL as browsers write an Origin: lowercase, and
@@ -72,11 +79,14 @@ func normalURL(raw string) string {
 
 // New builds the server.
 func New(app *commands.App, cfg Config) *Server {
+	if cfg.Context == nil {
+		cfg.Context = context.Background()
+	}
 	cfg.BaseURL = normalURL(cfg.BaseURL)
 	app.BaseURL = cfg.BaseURL
 	return &Server{cfg: cfg, app: app, store: app.Store, limiter: auth.NewLimiter(),
 		slots: make(chan struct{}, maxInFlight), logins: make(chan struct{}, maxLogins),
-		oauth: make(chan struct{}, maxLogins), codes: newAuthCodes()}
+		oauth: make(chan struct{}, maxLogins), codes: newAuthCodes(), uploads: newUploads(cfg.WorkDir)}
 }
 
 // HTTPServer returns a server with bounded timeouts.
@@ -141,7 +151,7 @@ func route(path string) string {
 		return "/.well-known"
 	}
 	switch path {
-	case "/mcp", "/oauth/register", "/oauth/token", "/oauth/approve", "/api/login", "/api/logout", "/api/exec", "/api/write", "/api/edit", "/api/secret", "/api/export", "/api/tokens":
+	case "/mcp", "/oauth/register", "/oauth/token", "/oauth/approve", "/api/login", "/api/logout", "/api/exec", "/api/write", "/api/edit", "/api/secret", "/api/export", "/api/tokens", "/api/upload", "/api/file", "/api/backup":
 		return path
 	}
 	return "other"
@@ -233,10 +243,24 @@ func (s *Server) authenticated(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	conn := t.Name
 	path, method := r.URL.Path, r.Method
+	if path == "/api/upload" && method == http.MethodPut {
+		s.uploadPiece(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	switch {
+	case path == "/api/upload" && method == http.MethodPost:
+		s.uploadStart(w, r)
+	case path == "/api/upload" && method == http.MethodDelete:
+		s.uploadCancel(w, r)
+	case path == "/api/file" && method == http.MethodPut:
+		s.putFile(w, r, conn)
+	case path == "/api/file" && method == http.MethodGet:
+		s.sendFile(w, r)
+	case path == "/api/backup" && method == http.MethodGet:
+		s.apiBackup(w, r, conn)
 	case path == "/mcp":
 		s.mcp(w, r, conn)
 	case path == "/api/exec" && method == http.MethodPost:
@@ -248,7 +272,7 @@ func (s *Server) authenticated(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/secret" && method == http.MethodPost:
 		s.apiSecret(w, r, conn)
 	case path == "/api/export" && method == http.MethodGet:
-		s.apiExport(w, r, conn)
+		s.export(w, r, conn)
 	case path == "/api/tokens" && method == http.MethodGet:
 		s.apiTokens(w, r, t.ID)
 	case strings.HasPrefix(path, "/api/tokens/") && method == http.MethodDelete:

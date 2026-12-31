@@ -1,5 +1,5 @@
-import { get, post } from '../lib/api.js';
-import { saveBlob } from '../lib/actions.js';
+import { post } from '../lib/api.js';
+import { download } from '../lib/files.js';
 import { flushAll } from '../lib/saver.js';
 import { copy, failed, toast } from '../lib/toast.svelte.js';
 import { forget } from '../panes/work.svelte.js';
@@ -58,7 +58,7 @@ export async function changePassword() {
 export async function exportFiles() {
   try {
     await flushAll();
-    saveBlob(await get('export'), 'persona.zip');
+    download('/api/web/export');
   } catch (error) {
     failed(error);
   }

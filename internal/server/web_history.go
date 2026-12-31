@@ -19,6 +19,7 @@ type webVersion struct {
 	By      string    `json:"by"`
 	Op      string    `json:"op"`
 	Content string    `json:"content,omitempty"`
+	Type    string    `json:"type,omitempty"` // of a stored file, which has no content
 }
 
 func (s *Server) webHistory(w http.ResponseWriter, r *http.Request, _ int64) {
@@ -43,10 +44,14 @@ func (s *Server) webHistory(w http.ResponseWriter, r *http.Request, _ int64) {
 
 func (s *Server) webVersion(w http.ResponseWriter, r *http.Request, _ int64) {
 	var v store.Version
+	var blob store.Blob
 	err := s.read(r.Context(), func(tx *sql.Tx) error {
 		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 		if err == nil {
 			v, err = s.store.Version(r.Context(), tx, id)
+		}
+		if err == nil && v.Hash != "" {
+			blob, err = s.store.Blob(r.Context(), tx, v.Hash)
 		}
 		return err
 	})
@@ -54,7 +59,7 @@ func (s *Server) webVersion(w http.ResponseWriter, r *http.Request, _ int64) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, webVersion{v.ID, v.Path, v.At, v.Conn, v.Op, v.Content})
+	writeJSON(w, http.StatusOK, webVersion{v.ID, v.Path, v.At, v.Conn, v.Op, v.Content, blob.Type})
 }
 
 func (s *Server) webRestore(w http.ResponseWriter, r *http.Request, _ int64) {

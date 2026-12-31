@@ -1,10 +1,12 @@
 <script>
+  import { isNote } from '../lib/files.js';
   import { follow } from '../lib/router.svelte.js';
   import { screen, screenKey } from '../lib/screen.js';
   import FileScreen from '../screens/FileScreen.svelte';
   import ProjectScreen from '../screens/ProjectScreen.svelte';
   import ProjectsScreen from '../screens/ProjectsScreen.svelte';
   import SettingsScreen from '../screens/SettingsScreen.svelte';
+  import StoredScreen from '../screens/StoredScreen.svelte';
   import VaultScreen from '../screens/VaultScreen.svelte';
   import Divider from './Divider.svelte';
   import DropZones from './DropZones.svelte';
@@ -61,7 +63,9 @@
       onfocusincapture={() => focus(tab.pane)}
     >
       <div class="sheet">
-        {#if current.name === 'file'}
+        {#if current.name === 'file' && !isNote(current.path)}
+          <StoredScreen path={current.path} />
+        {:else if current.name === 'file'}
           <FileScreen path={current.path} onedit={() => keep(tab.id)} />
         {:else if current.name === 'vault'}
           <VaultScreen entry={current.entry} />

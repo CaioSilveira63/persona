@@ -2,6 +2,7 @@ package cli
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/base64"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/CaioSilveira63/persona/internal/auth"
+	"github.com/CaioSilveira63/persona/internal/backup"
+	"github.com/CaioSilveira63/persona/internal/bucket"
 	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/server"
 	"github.com/CaioSilveira63/persona/internal/store"
@@ -52,8 +55,13 @@ func TestClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash, _ := auth.HashPassword("a long test password")
-	db.SetUser(t.Context(), "alice", hash)
-	h := httptest.NewServer(server.New(&commands.App{Store: db, Vault: v}, server.Config{BaseURL: "http://localhost"}))
+	key, err := backup.NewKey("a long test password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetUser(t.Context(), "alice", hash, key)
+	h := httptest.NewServer(server.New(&commands.App{Store: db, Vault: v, Bucket: bucket.NewFolder(filepath.Join(dir, "files"))},
+		server.Config{BaseURL: "http://localhost", WorkDir: filepath.Join(dir, "work")}))
 	defer h.Close()
 	conf := filepath.Join(dir, "conf", "config.json")
 
@@ -102,7 +110,19 @@ func TestClient(t *testing.T) {
 	}
 	bad("not found", "", "run", "--env", "GOT=vault:none", "--", "env")
 	bad("usage", "", "run", "--env", "BAD", "--", "env")
-	ok("exported", "", "export", "out.zip")
+	big := bytes.Repeat([]byte("0123456789abcdef"), 17<<16) // more than one piece
+	os.WriteFile(filepath.Join(dir, "big.bin"), big, 0o600)
+	ok("stored /docs/big.bin", "", "put", "big.bin", "/docs/")
+	bad("already exists", "", "put", "big.bin", "/docs/big.bin")
+	ok("saved copy.bin", "", "get", "/docs/big.bin", "copy.bin")
+	if got, _ := os.ReadFile(filepath.Join(dir, "copy.bin")); !bytes.Equal(got, big) {
+		t.Fatal("file changed on the way", len(got))
+	}
+	ok("saved b.personabackup", "", "backup", "b.personabackup")
+	if m, err := backup.Inspect(filepath.Join(dir, "b.personabackup"), "a long test password"); err != nil || m.Files != 1 {
+		t.Fatal(m, err)
+	}
+	ok("saved out.zip", "", "export", "out.zip")
 	if _, err := zip.OpenReader(filepath.Join(dir, "out.zip")); err != nil {
 		t.Fatal(err)
 	}

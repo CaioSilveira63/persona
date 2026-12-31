@@ -86,7 +86,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, conn string) {
 			rpcReply(w, req.ID, nil, &rpcError{-32602, "bad params"})
 			return
 		}
-		text, err := s.callTool(r.Context(), p.Name, p.Arguments, conn)
+		text, image, err := s.callTool(r.Context(), p.Name, p.Arguments, conn)
 		if errors.Is(err, errUnknownTool) {
 			rpcReply(w, req.ID, nil, &rpcError{-32602, "unknown tool; use read, run, write or edit"})
 			return
@@ -94,8 +94,12 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, conn string) {
 		if err != nil && text == "" {
 			text = "error: " + err.Error()
 		}
+		content := []map[string]string{{"type": "text", "text": text}}
+		if image != nil {
+			content = append(content, map[string]string{"type": "image", "data": image.Data, "mimeType": image.Type})
+		}
 		rpcReply(w, req.ID, map[string]any{
-			"content": []map[string]string{{"type": "text", "text": text}},
+			"content": content,
 			"isError": err != nil,
 		}, nil)
 	default:

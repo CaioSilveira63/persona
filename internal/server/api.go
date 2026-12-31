@@ -176,17 +176,6 @@ func (s *Server) apiSecret(w http.ResponseWriter, r *http.Request, conn string) 
 	reply(w, commands.Result{Output: value}, err)
 }
 
-func (s *Server) apiExport(w http.ResponseWriter, r *http.Request, conn string) {
-	data, err := s.app.Export(r.Context(), conn)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="persona.zip"`)
-	w.Write(data)
-}
-
 // TokenInfo describes a connection without its secret.
 type TokenInfo struct {
 	ID       int64     `json:"id"`

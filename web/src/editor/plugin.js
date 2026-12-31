@@ -1,5 +1,6 @@
 // Connects ProseMirror to the Svelte parts: changes, the "/" and "@" menus,
 // checkboxes and links.
+import { imageView } from './files.js';
 import { Plugin } from '@milkdown/prose/state';
 
 const trigger = /(^|\s)([/@])([^\s/@]{0,40})$/;
@@ -14,9 +15,10 @@ export function suggestion(state) {
   return { kind: m[2], text: m[3].toLowerCase(), from: $from.pos - m[3].length - 1, to: $from.pos };
 }
 
-export function personaPlugin({ onChange, onUpdate, onKey, onLink, onBlur }) {
+export function personaPlugin({ onChange, onUpdate, onKey, onLink, onBlur, onFiles }) {
   return new Plugin({
     props: {
+      nodeViews: { image: imageView },
       handleKeyDown: (_view, event) => onKey(event),
       handleDOMEvents: {
         blur: () => void onBlur(),
@@ -29,6 +31,22 @@ export function personaPlugin({ onChange, onUpdate, onKey, onLink, onBlur }) {
           if (!node) return false;
           event.preventDefault();
           view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: !node.attrs.checked }));
+          return true;
+        },
+        paste(view, event) {
+          const files = [...(event.clipboardData?.files ?? [])];
+          // Copied text can carry a picture of itself: the text wins.
+          if (!files.length || event.clipboardData.types.includes('text/plain')) return false;
+          event.preventDefault();
+          onFiles(files, view.state.selection.from);
+          return true;
+        },
+        drop(view, event) {
+          const files = [...(event.dataTransfer?.files ?? [])];
+          if (!files.length || view.dragging) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          onFiles(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
           return true;
         },
         click(_view, event) {

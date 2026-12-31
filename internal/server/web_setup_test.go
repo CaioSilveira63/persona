@@ -65,6 +65,9 @@ func TestSetup(t *testing.T) {
 	if code, cookies := setup(s, "192.0.2.1", setupCode, password); code != 200 || len(cookies) != 1 {
 		t.Fatal("setup must also sign in", code, cookies)
 	}
+	if _, ok, err := s.store.BackupKey(t.Context()); err != nil || !ok {
+		t.Fatal("the new account cannot make backups", err)
+	}
 	// The code works once: nobody can take over a Persona that has a user.
 	if code, _ := setup(s, "192.0.2.1", setupCode, "another password"); code != 409 {
 		t.Fatal("second setup", code)

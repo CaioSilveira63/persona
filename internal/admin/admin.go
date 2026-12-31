@@ -14,6 +14,7 @@ import (
 
 	"github.com/CaioSilveira63/persona/internal/auth"
 	"github.com/CaioSilveira63/persona/internal/backup"
+	"github.com/CaioSilveira63/persona/internal/commands"
 	"github.com/CaioSilveira63/persona/internal/server"
 	"github.com/CaioSilveira63/persona/internal/store"
 	"golang.org/x/term"
@@ -21,18 +22,17 @@ import (
 
 const usage = `persona admin set-user <name>   password from a prompt or stdin; ends all connections
 persona admin token list | revoke <id|all> | create <name> [days]
-persona admin backup             make a copy of the database now
-persona admin backup list
-persona admin restore <name>     put a copy back when the server restarts`
+persona admin restore <file> [notes,files,vault]
+                                 put a backup back; asks for its password`
 
-func readPassword() (string, error) {
+func readPassword(prompts ...string) (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
 		return strings.TrimRight(string(b), "\r\n"), err
 	}
-	var typed [2]string
-	for i, prompt := range []string{"New password: ", "Repeat: "} {
+	typed := make([]string, len(prompts))
+	for i, prompt := range prompts {
 		fmt.Fprint(os.Stderr, prompt)
 		b, err := term.ReadPassword(fd)
 		fmt.Fprintln(os.Stderr)
@@ -41,18 +41,18 @@ func readPassword() (string, error) {
 		}
 		typed[i] = string(b)
 	}
-	if typed[0] != typed[1] {
+	if typed[0] != typed[len(typed)-1] {
 		return "", errors.New("passwords differ")
 	}
 	return typed[0], nil
 }
 
-// Run executes one admin command.
-func Run(db *store.Store, backups *backup.Backups, args []string) error {
-	ctx := context.Background()
+// Run executes one admin command. Work files go in the folder work.
+func Run(app *commands.App, work string, args []string) error {
+	ctx, db := context.Background(), app.Store
 	switch {
 	case len(args) == 2 && args[0] == "set-user":
-		password, err := readPassword()
+		password, err := readPassword("New password: ", "Repeat: ")
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,11 @@ func Run(db *store.Store, backups *backup.Backups, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := db.SetUser(ctx, args[1], hash); err != nil {
+		key, err := backup.NewKey(password)
+		if err != nil {
+			return err
+		}
+		if err := db.SetUser(ctx, args[1], hash, key); err != nil {
 			return err
 		}
 		if _, err := db.RevokeToken(ctx, 0); err != nil {
@@ -70,12 +74,8 @@ func Run(db *store.Store, backups *backup.Backups, args []string) error {
 		return db.Audit(ctx, "server", "user.set", args[1])
 	case len(args) >= 2 && args[0] == "token":
 		return token(ctx, db, args[1:])
-	case len(args) == 1 && args[0] == "backup":
-		b, err := backups.Create(ctx, db, backup.Manual)
-		if err == nil {
-			fmt.Println(b.Name)
-		}
-		return err
+	case (len(args) == 2 || len(args) == 3) && args[0] == "restore":
+		return restore(ctx, app, work, args[1:])
 	}
 	return errors.New(usage)
 }
@@ -132,22 +132,34 @@ func token(ctx context.Context, db *store.Store, args []string) error {
 	return errors.New(usage)
 }
 
-// Restore runs the backup commands that must work even when the database does
-// not open. done is false for any other command.
-func Restore(backups *backup.Backups, args []string) (done bool, err error) {
-	switch {
-	case len(args) == 2 && args[0] == "backup" && args[1] == "list":
-		all, err := backups.List()
-		for _, b := range all {
-			fmt.Printf("%s  %d KB\n", b.Name, (b.Size+1023)/1024)
-		}
-		return true, err
-	case len(args) == 2 && args[0] == "restore":
-		err := backups.Stage(context.Background(), args[1])
-		if err == nil {
-			fmt.Println("ready; restart the server to finish. The current database is backed up first.")
-		}
-		return true, err
+func restore(ctx context.Context, app *commands.App, work string, args []string) error {
+	locked, err := backup.NeedsPassword(args[0])
+	if err != nil {
+		return err
 	}
-	return false, nil
+	password := ""
+	if locked {
+		if password, err = readPassword("Password of the account when the backup was made: "); err != nil {
+			return err
+		}
+	}
+	m, err := backup.Inspect(args[0], password)
+	if err != nil {
+		return err
+	}
+	parts := m.Parts
+	if len(args) == 2 {
+		if parts, err = store.ParseParts(args[1]); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	if err := backup.Restore(ctx, app, work, args[0], password, parts, "server"); err != nil {
+		return err
+	}
+	fmt.Println("restored; the server does not need a restart")
+	return nil
 }

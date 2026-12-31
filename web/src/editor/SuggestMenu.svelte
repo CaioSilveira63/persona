@@ -1,13 +1,23 @@
 <script>
   import Icon from '../ui/Icon.svelte';
 
-  let { items, index, x, y, onpick } = $props();
+  // Above the line it hangs from its bottom, so a short list stays by the text.
+  let { items, index, x, y, above = false, onpick } = $props();
   let list;
 
   $effect(() => list.children[index]?.scrollIntoView({ block: 'nearest' }));
 </script>
 
-<ul class="floating" popover="manual" {@attach (node) => node.showPopover()} bind:this={list} style:left="{x}px" style:top="{y}px" role="listbox">
+<ul
+  class="floating"
+  popover="manual"
+  {@attach (node) => node.showPopover()}
+  bind:this={list}
+  style:left="{x}px"
+  style:top={above ? undefined : `${y}px`}
+  style:bottom={above ? `${window.innerHeight - y}px` : undefined}
+  role="listbox"
+>
   {#each items as item, i (item.label)}
     <li role="option" aria-selected={i === index}>
       <button class={{ active: i === index }} onmousedown={(e) => (e.preventDefault(), onpick(item))}>
