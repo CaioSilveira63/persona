@@ -166,7 +166,10 @@
     background: linear-gradient(var(--lilac), var(--lilac)) top / calc(100% - 2 * var(--round)) 2px no-repeat var(--night);
   }
 
+  /* Room for the slant of the last letter, which overflow would cut. */
   .preview .label {
+    margin-right: -0.25em;
+    padding-right: 0.25em;
     font-style: italic;
   }
 
